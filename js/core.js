@@ -352,6 +352,8 @@ function getDanjikOffStaff(dateStr, extraSched) {
 }
 // 당직2 = 당직을 배우는 사람(11-29 사용자: 엑셀 12월 초판 당직1 손승필 + 당직2 양기태). entry.danjik2 — 당직1과 같이 서고 다음 날 퇴근·그다음 날 비번,
 //  인원엔 안 셈(당직처럼), 당직 순번(생성기)엔 안 들어감. back=1 → 오늘 퇴근하는 당직2, back=2 → 오늘 비번인 당직2(엑셀 칸이 다른 근무면 null)
+// 엑셀에서 빈 칸인데 그 사람이 당직2 다음 날(퇴근)·그다음 날(비번)이면 엑셀 칸 대신 퇴근·비번으로 그림(손으로 넣은 당직2, 11-29)
+function _dj2Blank(d, id, exitId, offId) { return d && !String(d.text || '').trim() && (id === exitId || id === offId) ? null : d; }
 function getDanjik2After(dateStr, back, extraSched) {
   const pd = addDays(dateStr, -back), id = extraSched?.[pd]?.danjik2 || data.schedule[pd]?.danjik2 || null;
   if (!id) return null;
@@ -359,7 +361,8 @@ function getDanjik2After(dateStr, back, extraSched) {
   if (cur?.importedCells && typeof _importCellDisplay === 'function') {
     const leaves = extraSched ? data.draft?.newLeaves?.[dateStr] : data.newLeaves?.[dateStr];
     const d = _importCellDisplay(cur, id, leaves);
-    if (d) return (back === 1 ? /^(퇴근|당직퇴근)$/ : /^(비번|당직비번)?$/).test(d.text || '') ? id : null;
+    if (d) return (back === 1 ? /^(퇴근|당직퇴근|-)?$/ : /^(비번|당직비번|-)?$/).test(String(d.text || '').trim()) ? id : null;   // 엑셀 칸이 비었으면(손으로 넣은 당직2) 퇴근·비번
+
   }
   return id;
 }

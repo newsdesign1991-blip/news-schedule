@@ -137,6 +137,14 @@ html:not(.nd-app) #nav-workshop, html:not(.nd-app) .snav-btn[data-view="workshop
 .special-duty-grid button.sd-on { outline:3px solid var(--accent); outline-offset:2px; box-shadow:0 0 0 6px rgba(49,130,246,.16); }
 .special-duty-body .sd-now { margin:0 0 8px; padding:8px 10px; border-radius:12px; background:rgba(49,130,246,.08); color:var(--text); }
 body.sd-painting #excel-tbody td[data-sid], body.sd-painting #ws-tbody td { cursor:copy; }
+/* 앱 밖으로 옮기는 진짜 창(js/cell-edit.js _sdMount) — 창 전체가 판, 앱은 윈도 제목줄 없는 창이라 파란 머리로 끌기(참고 자료 창과 같음) */
+.special-duty-overlay.sd-win { position:static; inset:auto; display:block; height:100vh; padding:0; background:transparent; pointer-events:auto; }
+.special-duty-overlay.sd-win .special-duty-panel { position:static; width:auto; height:100vh; max-height:none; border-radius:0; box-shadow:none; animation:none; }
+.special-duty-overlay.sd-win .special-duty-body { flex:1; min-height:0; }
+.special-duty-overlay.sd-win .modal-header { cursor:default; }
+.special-duty-overlay.sd-win .modal-close { display:none; }
+html.nd-app .special-duty-overlay.sd-win .modal-header { min-height:52px; box-sizing:border-box; padding:10px 150px 10px 18px; background:linear-gradient(135deg,#4a94ff,#2f77f6); -webkit-app-region:drag; }
+html.nd-app .special-duty-overlay.sd-win .mh-title { color:#fff; font-size:16px; }
 /* 작성소 초안 탭(11-09) — 크롬 탭처럼 위가 둥근 칸, 고른 탭은 밝게 떠 보임 */
 .ws-tabs { display:flex; align-items:flex-end; gap:2px; padding:4px 2px 0; margin-bottom:8px; box-shadow:inset 0 -1px 0 var(--border); overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }   /* 밑줄은 안쪽 그림자 — 고른 탭(내용)이 덮어 크롬 탭처럼 이어짐, 넘침 스크롤바 없음 */
 .ws-tabs:empty { display:none; }

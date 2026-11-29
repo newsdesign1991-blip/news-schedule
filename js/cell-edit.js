@@ -196,11 +196,17 @@ function _assignSpecialDuty(entry, staffId, ds, key, leaves) {
 }
 // 띄워 둔 창(11-29 사용자: "창을 따로 띄워 계속 띄워진 상태에서 근무표에 입력"): 근무를 고르면 그 근무가 '넣는 중'이 되고, 창은 열린 채로
 //  근무표 탭·작성소의 칸을 누를 때마다 그 칸에 들어감. 창을 닫으면 넣기도 끝. 제목 줄을 잡고 옮길 수 있음(자리는 이 기기에 기억)
-const _sdFloatOn=()=>!!document.querySelector('#special-duty-modal.sd-float');
+// 띄워 둔 창은 넓은 화면이면 앱(브라우저) 밖으로도 옮길 수 있는 진짜 창(_sdWin, 11-29) — 근무표 앱 = 늘 위 새 창(window.open), 크롬·엣지 = 문서 PiP. 좁은 화면·안 되면 화면 안 창
+let _sdWin=null;
+const _sdModal=()=>{ try{ if(_sdWin&&!_sdWin.closed){ const m=_sdWin.document.getElementById('special-duty-modal'); if(m) return m; } }catch(e){} return document.getElementById('special-duty-modal'); };
+const _sdFloatOn=()=>!!_sdModal()?.classList.contains('sd-float');
 const _sdPickKey=()=>(typeof wsBrushType==='string'&&wsBrushType.startsWith('special:'))?wsBrushType.slice(8):null;
+function _sdSaveWinPos(w){ try{ if(w&&Number.isFinite(w.screenX)&&(w.screenX||w.screenY)) localStorage.setItem('nd_sd_win',JSON.stringify({dx:w.screenX-screenX,dy:w.screenY-screenY,h:w.outerHeight})); }catch(e){} }
 function closeSpecialDutyPicker(keepBrush){
-  const m=document.getElementById('special-duty-modal'), fl=m&&m.classList.contains('sd-float');
+  const m=_sdModal(), fl=!!m&&m.classList.contains('sd-float'), w=_sdWin;
+  _sdWin=null;
   m?._offRs?.(); m?.remove();
+  if(w&&!w.closed){ _sdSaveWinPos(w); try{ w.close(); }catch(e){} }
   _specialDutyTarget=null;
   document.body.classList.remove('sd-painting');
   if(fl&&!keepBrush&&_sdPickKey()&&typeof setWsBrush==='function') setWsBrush(wsBrushType);   // 띄워 둔 창을 닫으면 넣기 끝
@@ -222,14 +228,16 @@ function _sdBody(){
 function openSpecialDutyPicker(staffId,ds){
   if(!isAdmin)return;
   closeCellPop();
+  if(!staffId&&_sdWin&&!_sdWin.closed){ try{ _sdWin.focus(); }catch(e){} return; }   // 이미 띄운 창이 있으면 그 창을 앞으로
   closeSpecialDutyPicker(true);
   _specialDutyTarget=staffId?{staffId,ds,draft:!!_draftCellMode}:null;
   const modal=document.createElement('div');
   modal.id='special-duty-modal'; modal.className='special-duty-overlay';
   modal.innerHTML=`<section class="special-duty-panel" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="special-duty-title">
-    <div class="modal-header"><div class="mh-title" id="special-duty-title">특수 근무 선택</div><button type="button" class="sd-pin" title="창을 띄워 둔 채로 여러 칸에 넣기">띄워 두기</button><button class="modal-close" aria-label="닫기" onclick="closeSpecialDutyPicker()">✕</button></div>
+    <div class="modal-header"><div class="mh-title" id="special-duty-title">특수 근무 선택</div><button type="button" class="sd-pin" title="창을 띄워 둔 채로 여러 칸에 넣기">띄워 두기</button><button type="button" class="modal-close" data-sd-close aria-label="닫기">✕</button></div>
     <div class="special-duty-body">${_sdBody()}</div></section>`;
-  modal.addEventListener('click',e=>{
+  modal.addEventListener('click',e=>{   // 창 안 단추는 모두 여기서(따로 띄운 창으로 옮겨도 이 앱의 함수가 불림 — onclick 글자는 그 창에서 못 찾음)
+    if(e.target.closest('[data-sd-close]')){ closeSpecialDutyPicker(); return; }
     if(e.target.closest('.sd-pin')){ e.stopPropagation(); _sdFloat(modal); return; }
     const del=e.target.closest('[data-del-cat]');
     if(del){ e.stopPropagation(); _customDutyDel(del.dataset.delCat,del.dataset.delText); const body=modal.querySelector('.special-duty-body'); if(body) body.innerHTML=_sdBody(); return; }
@@ -242,9 +250,10 @@ function openSpecialDutyPicker(staffId,ds){
   modal.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!e.target.closest('.sd-add-input')) closeSpecialDutyPicker(); });
   document.body.appendChild(modal);
   if(!staffId) _sdFloat(modal);
+  if(_sdWin) return;
   modal.querySelector('.special-duty-panel').focus({preventScroll:true});   // 닫기 버튼에 바로 초점 테가 생기지 않게 판 자체에(Esc 는 그대로)
 }
-// 모달 → 띄워 둔 창(바깥 클릭이 표로 통함, 제목 줄로 옮기기, 자리 기억)
+// 모달 → 띄워 둔 창(바깥 클릭이 표로 통함). 넓은 화면은 앱 밖으로 옮길 수 있는 진짜 창, 아니면 화면 안(제목 줄로 옮기기, 자리 기억)
 function _sdFloat(modal){
   modal.classList.add('sd-float');
   _specialDutyTarget=null;
@@ -252,6 +261,48 @@ function _sdFloat(modal){
   const p=modal.querySelector('.special-duty-panel'); p.setAttribute('aria-modal','false');
   const body=modal.querySelector('.special-duty-body'); if(body) body.innerHTML=_sdBody();
   document.body.classList.add('sd-painting');
+  if(!_sdPopOut(modal)) _sdInPage(modal);
+}
+// 진짜 창으로 — 앱: window.open(about:blank) = 늘 위 작은 창(desktop/main.js, 참고 자료 창과 같은 방식), 브라우저: 문서 PiP. 창 자리는 앱 창 기준으로 기억
+function _sdPopOut(modal){
+  if(innerWidth<=1000) return false;
+  const app=!!window.ndApp, pip=!app&&!!window.documentPictureInPicture;
+  if(!app&&!pip) return false;
+  let pos=null; try{ pos=JSON.parse(localStorage.getItem('nd_sd_win')||'null'); }catch(e){}
+  const W=440, H=Math.max(480,Math.min(pos?.h||820,(screen.availHeight||900)-40));
+  if(pip){
+    documentPictureInPicture.requestWindow({width:W,height:H}).then(w=>_sdMount(w,modal)).catch(()=>{ if(modal.isConnected&&!_sdWin) _sdInPage(modal); });
+    return true;   // 열리는 동안은 화면 안에 그대로(안 되면 화면 안 창으로)
+  }
+  let w=null; try{ w=window.open('','nd_sd_win','popup,width='+W+',height='+H); }catch(e){ w=null; }
+  if(!w) return false;
+  try{
+    w.resizeTo(W,H);
+    let x=screenX+outerWidth-W-28, y=screenY+96;
+    if(pos&&Number.isFinite(pos.dx)&&Math.abs(pos.dx)<6000&&Math.abs(pos.dy)<4000){ x=screenX+pos.dx; y=screenY+pos.dy; }
+    w.moveTo(Math.round(x),Math.round(y));
+  }catch(e){}
+  _sdMount(w,modal);
+  return true;
+}
+function _sdMount(w,modal){
+  const d=w.document;
+  if(window.ndApp) d.body.innerHTML='';
+  d.title='특수 근무';
+  document.querySelectorAll('link[rel="stylesheet"],style').forEach(n=>d.head.appendChild(n.cloneNode(true)));   // 앱 스타일 그대로
+  const th=document.documentElement.getAttribute('data-theme'); if(th) d.documentElement.setAttribute('data-theme',th);
+  if(window.ndApp) d.documentElement.classList.add('nd-app');   // 앱: 윈도 제목줄 없는 창 — 파란 머리로 끌기(css/table.css)
+  d.body.style.cssText='margin:0;padding:0;background:var(--surface);';
+  modal.classList.add('sd-win');
+  d.body.appendChild(d.adoptNode(modal));   // 단추 처리(addEventListener)는 그대로 따라감
+  _sdWin=w;
+  w.addEventListener('pagehide',()=>{ if(_sdWin!==w) return; _sdSaveWinPos(w); _sdWin=null; document.body.classList.remove('sd-painting'); if(_sdPickKey()&&typeof setWsBrush==='function') setWsBrush(wsBrushType); });   // 창 ✕ = 넣기 끝
+  try{ w.focus(); }catch(e){}
+}
+addEventListener('pagehide',()=>{ const w=_sdWin; if(w&&!w.closed){ _sdSaveWinPos(w); try{ w.close(); }catch(e){} } });   // 앱을 새로 고치거나 닫으면 같이 닫음
+function _sdInPage(modal){
+  if(!modal.isConnected) document.body.appendChild(modal);
+  const p=modal.querySelector('.special-duty-panel');
   let pos=null; try{ pos=JSON.parse(localStorage.getItem('nd_sd_pos')||'null'); }catch(e){}
   const place=(x,y)=>{ const w=p.offsetWidth, h=p.offsetHeight; x=Math.max(8,Math.min(innerWidth-w-8,x)); y=Math.max(8,Math.min(innerHeight-Math.min(h,120),y)); p.style.left=x+'px'; p.style.top=y+'px'; return {x,y}; };
   place(pos&&Number.isFinite(pos.x)?pos.x:innerWidth-p.offsetWidth-24, pos&&Number.isFinite(pos.y)?pos.y:88);
@@ -269,7 +320,7 @@ function _sdFloat(modal){
   });
 }
 // 띄워 둔 창: 고른 근무 표시만 다시
-function _sdRefresh(){ const body=document.querySelector('#special-duty-modal .special-duty-body'); if(body) body.innerHTML=_sdBody(); }
+function _sdRefresh(){ const body=_sdModal()?.querySelector('.special-duty-body'); if(body) body.innerHTML=_sdBody(); }
 // 한 칸에 특수 근무 넣기(칸을 골라 연 창 · 띄워 둔 창 + 근무표 탭 칸 누름 공용)
 function _sdApplyCell(key,staffId,ds,draft){
   const duty=_dutyFromKey(key); if(!duty) return false;
@@ -287,7 +338,7 @@ function _sdApplyCell(key,staffId,ds,draft){
 function _sdAddInput(modal,btn){
   if(btn.dataset.addCat==='combo') return _sdAddCombo(modal,btn);
   const cat=btn.dataset.addCat, c=DUTY_CATS[cat], sw=_dutySwatch(c.kind?{kind:c.kind}:c);
-  const inp=document.createElement('input');
+  const inp=modal.ownerDocument.createElement('input');
   inp.className='sd-add-input'; inp.maxLength=12; inp.placeholder='이름 입력 후 Enter'; inp.setAttribute('aria-label',c.label+' 이름');
   inp.style.cssText=`--sd-bg:${sw.bg};--sd-fg:${sw.color}`;
   btn.replaceWith(inp); inp.focus();
@@ -304,7 +355,7 @@ function _sdAddInput(modal,btn){
 // 복합 근무 '+ 직접 추가'(11-28): 이름 + [그날 역할] + [어디서]. 이름을 '8진/CG'처럼 치면 고르는 칸이 저절로 따라감, 이름을 비우면 '일/데'처럼 지어 줌
 function _sdAddCombo(modal,btn){
   const opt=o=>Object.keys(o).map(k=>`<option value="${k}">${_sdEsc(o[k].label)}</option>`).join('');
-  const box=document.createElement('div'); box.className='sd-add-combo';
+  const box=modal.ownerDocument.createElement('div'); box.className='sd-add-combo';
   box.innerHTML=`<input class="sd-add-input" maxlength="12" placeholder="이름 (예: 일/데)" aria-label="복합 근무 이름">
     <div class="sd-add-row"><select aria-label="그날 역할">${opt(COMBO_BASE)}</select><span>+</span><select aria-label="어디서">${opt(COMBO_PLACE)}</select></div>
     <div class="sd-add-row"><button type="button" class="sd-add-no">취소</button><button type="button" class="sd-add-ok">추가</button></div>`;

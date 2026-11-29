@@ -10,7 +10,7 @@ function workCellRole(entry, s, ds) {
     const cp = (!k && typeof _dutyCombo === 'function') ? _dutyCombo(t) : null;   // 복합 근무(일/데·일/CG …) = 앞 역할(일근)로 셈(11-28)
     if (cp && typeof COMBO_BASE !== 'undefined' && COMBO_BASE[cp[0]]) return COMBO_BASE[cp[0]].label;
     return k==='danjik' ? '당직' : k==='jogeun' ? '조근' : k==='ilgeun' ? '일근' : k==='leave' ? '휴가' : /^(퇴근|당직퇴근)$/.test(t) ? '퇴근' : String(t||'').trim(); };
-  const imported = (typeof _importCellDisplay === 'function') ? _importCellDisplay(entry, s.id, leaves) : null;
+  const imported = (typeof _importCellDisplay === 'function') ? _dj2Blank(_importCellDisplay(entry, s.id, leaves), s.id, getDanjik2After(ds, 1), getDanjik2After(ds, 2)) : null;
   if (imported) return byText(imported.text);
   const custom = entry?.customCells?.[s.id];
   if (custom?.text) return byText(custom.text);
@@ -627,7 +627,7 @@ function renderTable() {
     // VW staff cells
     vwCols.forEach(s=>{
       let bg='',color='',fw='500',text='',extraStyle='';
-      const imported=_importCellDisplay(entry,s.id,data.newLeaves?.[dateStr]);
+      const imported=_dj2Blank(_importCellDisplay(entry,s.id,data.newLeaves?.[dateStr]),s.id,_dj2Exit,_dj2Off);
       if(imported){
         if(imported.count)workCount[s.id]++;
         const style=`background:${imported.bg};color:${imported.color};font-weight:${imported.fw};`;
@@ -677,7 +677,7 @@ function renderTable() {
     // 조근 dept staff cells
     jogeunCols.forEach(s=>{
       let bg='',color='',fw='500',text='',extraStyle='';
-      const imported=_importCellDisplay(entry,s.id,data.newLeaves?.[dateStr]);
+      const imported=_dj2Blank(_importCellDisplay(entry,s.id,data.newLeaves?.[dateStr]),s.id,_dj2Exit,_dj2Off);
       if(imported){
         if(imported.count)workCount[s.id]++;
         const style=`background:${imported.bg};color:${imported.color};font-weight:${imported.fw};`;
@@ -719,7 +719,7 @@ function renderTable() {
       let _gb='';
       if(_gc){if(_ci===0||cgCols[_ci-1]._dept!==s._dept)_gb+=`border-left:1px solid ${_gc}55;`;if(_ci===cgCols.length-1||cgCols[_ci+1]._dept!==s._dept)_gb+=`border-right:1px solid ${_gc}55;`;}
       let bg='',color='',fw='500',text='',extraStyle='';
-      const imported=_importCellDisplay(entry,s.id,data.newLeaves?.[dateStr]);
+      const imported=_dj2Blank(_importCellDisplay(entry,s.id,data.newLeaves?.[dateStr]),s.id,_dj2Exit,_dj2Off);
       if(imported){
         if(imported.count)workCount[s.id]++;
         const style=`background:${imported.bg};color:${imported.color};font-weight:${imported.fw};`;
@@ -881,3 +881,24 @@ function _tblFitHeight() {
 }
 addEventListener('resize', ()=>_tblFitHeight(), { passive:true });
 try { document.fonts && document.fonts.ready.then(()=>_tblFitHeight()); } catch(e) {}
+// 가로 스크롤(11-29 사용자 '마우스·트랙패드 가로 스크롤이 안 돼 불편'): 트랙패드 옆으로 밀기·틸트 휠·Shift+휠 → 근무표·작성소 표가 옆으로.
+// 표 위면 그 표, 도구 줄·여백 위면 지금 보는 탭의 표. 다른 가로 상자(탭 줄 등) 위는 원래대로, 세로가 더 크면 원래대로(위아래 스크롤)
+addEventListener('wheel', e => {
+  if (e.ctrlKey || e.defaultPrevented) return;
+  let dx = e.deltaX, dy = e.deltaY;
+  if (e.shiftKey && !dx) { dx = dy; dy = 0; }   // 보통 마우스: Shift+휠
+  if (!dx || Math.abs(dx) <= Math.abs(dy)) return;
+  const t = e.target instanceof Element ? e.target : null;
+  if (t && t.closest('input,textarea,select,.special-duty-overlay,.modal-overlay,.nd-modal,.staff-modal-overlay,#lr-popup-overlay')) return;
+  for (let n = t; n && n !== document.body; n = n.parentElement) {   // 표가 아닌 가로 상자 위 → 원래대로
+    if (n.classList.contains('excel-wrap')) break;
+    if (n.scrollWidth > n.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowX)) return;
+  }
+  const v = typeof currentView === 'string' ? currentView : '';
+  const w = t?.closest('.excel-wrap') || (v === 'table' || v === 'workshop' ? document.querySelector('#view-' + v + ' .excel-wrap') : null);
+  if (!w || w.scrollWidth <= w.clientWidth + 1) return;
+  const px = dx * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? w.clientWidth : 1);
+  const to = Math.max(0, Math.min(w.scrollWidth - w.clientWidth, w.scrollLeft + px));
+  if (Math.abs(to - w.scrollLeft) < 1) return;   // 끝까지 갔으면 원래대로
+  e.preventDefault(); w.scrollLeft = to;
+}, { passive: false });

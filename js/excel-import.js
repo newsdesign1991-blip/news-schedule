@@ -722,7 +722,8 @@ function _importCellSignature(entry,id,leaves) {
 function _importCellDisplay(entry,id,leaves) {
   const cell=entry?.importedCells?.[id];
   if(!cell || cell.signature!==_importCellSignature(entry,id,leaves)) return null;
-  const text=cell.text, type=_importWorkKind(text);
+  let text=cell.text; const type=_importWorkKind(text);
+  if(type==='danjik'&&entry.danjik===id&&entry.danjik2&&_normalizeImportedWorkType(text)==='당직') text='당직1';   // 엑셀 '당직' 날에 당직2(배우는 사람)를 손으로 넣으면 당직1로(11-29)
   let bg='',color='var(--muted)',fw='500';
   const palette={nocount:['var(--surface2)','var(--muted)'],ojende8:['','#436bb5'],danjik:['#d65a52','#fff'],danjik2:['#d65a52','#fff'],jogeun:['var(--r-jogeun-bg)','var(--r-jogeun-fg)'],ilgeun:['var(--r-ilgeun-bg)','var(--r-ilgeun-fg)'],offsite:['#ffc1df','#000000'],'vw-sub':['var(--vw-bg)','var(--vw-light)'],vw2:['var(--vw-bg)','var(--vw-light)'],cg2:['var(--cg-bg)','var(--cg-light)'],dj2:['#fdf0ef','#d65a52'],jo2:['var(--r-jogeun-bg)','var(--r-jogeun-fg)'],il2:['var(--r-ilgeun-bg)','var(--r-ilgeun-fg)'],'cg-sub':['var(--cg-bg)','var(--cg-light)'],newsoh:['var(--r-news-bg)','var(--r-news-fg)'],newsoh2:['var(--r-news2-bg)','var(--r-news2-fg)']};
   if(palette[type]) [bg,color]=palette[type];

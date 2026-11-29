@@ -293,7 +293,7 @@ function renderWorkshopTable() {
     // VW cells
     vwCols.forEach(s=>{
       let bg='',color='',fw='500',text='',extraStyle='';
-      const imported=_importCellDisplay(entry,s.id,_newLvs?.[dateStr]);
+      const imported=_dj2Blank(_importCellDisplay(entry,s.id,_newLvs?.[dateStr]),s.id,_dj2Exit,_dj2Off);
       if(imported){
         if(imported.count)workCount[s.id]++;
         const style=`background:${imported.bg};color:${imported.color};font-weight:${imported.fw};`;
@@ -342,7 +342,7 @@ function renderWorkshopTable() {
     // 조근 cells
     jogeunCols.forEach(s=>{
       let bg='',color='',fw='500',text='',extraStyle='';
-      const imported=_importCellDisplay(entry,s.id,_newLvs?.[dateStr]);
+      const imported=_dj2Blank(_importCellDisplay(entry,s.id,_newLvs?.[dateStr]),s.id,_dj2Exit,_dj2Off);
       if(imported){
         if(imported.count)workCount[s.id]++;
         const style=`background:${imported.bg};color:${imported.color};font-weight:${imported.fw};`;
@@ -382,7 +382,7 @@ function renderWorkshopTable() {
       let _gb='';
       if(_gc){if(_ci===0||cgCols[_ci-1]._dept!==s._dept)_gb+=`border-left:1px solid ${_gc}55;`;if(_ci===cgCols.length-1||cgCols[_ci+1]._dept!==s._dept)_gb+=`border-right:1px solid ${_gc}55;`;}
       let bg='',color='',fw='500',text='',extraStyle='';
-      const imported=_importCellDisplay(entry,s.id,_newLvs?.[dateStr]);
+      const imported=_dj2Blank(_importCellDisplay(entry,s.id,_newLvs?.[dateStr]),s.id,_dj2Exit,_dj2Off);
       if(imported){
         if(imported.count)workCount[s.id]++;
         const style=`background:${imported.bg};color:${imported.color};font-weight:${imported.fw};`;
@@ -546,6 +546,7 @@ function setWsBrush(type) {
   }
   const tbody = document.getElementById('ws-tbody');
   if (tbody) tbody.style.cursor = wsBrushType ? 'cell' : '';
+  if (typeof _sdFloatOn === 'function' && _sdFloatOn()) _sdRefresh();   // 띄워 둔 특수 근무 창의 '넣는 중' 표시도 같이(다른 브러쉬를 고르면 꺼짐)
 }
 function _ensureDraftEntry(ds) {
   if (!data.draft) data.draft = {schedule:{}, newLeaves:{}};
