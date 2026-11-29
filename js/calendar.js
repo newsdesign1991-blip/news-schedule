@@ -335,6 +335,7 @@ function setCalMode(m){
 function _calRolesShort(entry, sid, ds){   // ds 있으면 조근 부서 기본 '조근'은 평일 틀인 날만
   if(!entry) return [];
   if(entry.danjik===sid) return [{label:'당직',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];
+  if(entry.danjik2===sid) return [{label:'당직2',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];   // 당직 배우는 사람(11-29)
   const r=[];
   const C={vw:['var(--vw-bg)','var(--vw-light)','var(--vw)'], cg:['var(--cg-bg)','var(--cg-light)','var(--cg)'], xr:['var(--xr-bg)','var(--xr-light)','var(--xr)'], pj:['var(--project-bg)','var(--project-light)','var(--project)'], sp:['var(--sports-bg)','var(--sports-light)','var(--sports)'], y:['#fef3c7','#c79a5e','#fcd97d'], g:['#d1fae5','#45847a','#6ee7b7'], p:['#ede9fe','#6366f1','#c4b5fd']};
   const add=(label,c)=>r.push({label,bg:c[0],color:c[1],border:c[2]});
@@ -516,8 +517,8 @@ function showDayModal(dateStr) {
   let workHtml='', bands='';
   const ppl=new Set();
   if (entry) {
-    const _nt = _notesShown(entry.notes); if (_nt) workHtml+=`<div class="day-sect"><div class="day-note">📝 ${_esc(_nt)}</div></div>`;
-    if (entry.danjik) { const s=staffById(entry.danjik); if(s) ppl.add(entry.danjik); bands+=`<div class="day-dept-band" style="background:#fee2e2;color:#d65a52;"><div class="dd-band-title">당직</div><div class="dd-band-names"><span class="nm">${s?.name||'?'}</span></div></div>`; }
+    const _nt = _notesShown(entry.notes, entry); if (_nt) workHtml+=`<div class="day-sect"><div class="day-note">📝 ${_esc(_nt)}</div></div>`;
+    if (entry.danjik||entry.danjik2) { const s=staffById(entry.danjik), s2=staffById(entry.danjik2); if(s) ppl.add(entry.danjik); if(s2) ppl.add(entry.danjik2); bands+=`<div class="day-dept-band" style="background:#fee2e2;color:#d65a52;"><div class="dd-band-title">당직</div><div class="dd-band-names">${entry.danjik?`<span class="nm">${s?.name||'?'}</span>`:''}${s2?`<span class="nm">${s2.name} <small style="opacity:.7">배우는 중</small></span>`:''}</div></div>`; }   // 당직2(11-29)
     const depts=[
       {key:'xr',label:'XR',bg:'var(--xr-bg)',fg:'var(--xr-light)',workers:(entry.xr||[]),desk:null},
       {key:'vw',label:'VW',bg:'var(--vw-bg)',fg:'var(--vw-light)',workers:(entry.vw?.workers||[]),desk:entry.vw?.desk},

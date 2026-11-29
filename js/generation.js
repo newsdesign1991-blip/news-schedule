@@ -66,12 +66,12 @@ function _genVC(e, ds, pe){
   const dep=id=>String(deptOn(staffById(id),ds)||'').toLowerCase();
   const dw=new Date(ds+'T00:00:00').getDay(), we=dw===0||dw===6, hol=!!(data.holidays&&data.holidays[ds]);
   const lv=new Set((data.newLeaves&&data.newLeaves[ds])||[]), sp=new Set([e.satMorning,e.morningDesk].filter(Boolean));
-  const ex=id=>{ const p=staffById(id); return id===e.danjik||(!!pe&&id===pe.danjik)||dep(id)==='조근'||sp.has(id)||lv.has(id)||String(e.customCells?.[id]?.text||'').replace(/\s/g,'').replace(/②/g,'2').toUpperCase().match(/^(VW|정근)2$/)||(!!p&&!isContractActive(p,ds)); };
+  const ex=id=>{ const p=staffById(id); return id===e.danjik||id===e.danjik2||(!!pe&&(id===pe.danjik||id===pe.danjik2))||dep(id)==='조근'||sp.has(id)||lv.has(id)||String(e.customCells?.[id]?.text||'').replace(/\s/g,'').replace(/②/g,'2').toUpperCase().match(/^(VW|정근)2$/)||(!!p&&!isContractActive(p,ds)); };
   const cgW=new Set(e.cg?.workers||[]);
   const vw=new Set((e.vw?.workers||[]).filter(id=>!ex(id)&&!(cgW.has(id)&&dep(id)==='vw')));
   let v=vw.size, c=[...cgW].filter(id=>!ex(id)&&!vw.has(id)).length+(e.xr||[]).filter(id=>!ex(id)).length;
   [e.weekend8jin,e.weekday8jin,e.weekend8jin2,e.weekday8jin2,e.newsOh,e.newsOh2].filter(id=>id&&!sp.has(id)&&!lv.has(id)&&!vw.has(id)&&!cgW.has(id)).forEach(id=>{ const d=dep(id); if(d==='vw') v++; else if(d==='cg'||d==='xr'||((we||hol)&&d==='project'&&!(e.project||[]).includes(id))) c++; });   // 토·일·공휴일 PJ 8진·뉴.오도 CG(11-28)
-  const il=e.ilgeun; if(il&&!lv.has(il)&&!sp.has(il)&&!(hol&&!we&&isWeekdayForm(ds))){ if(dep(il)==='vw'){ if(!cgW.has(il)) v++; } else if(!vw.has(il)) c++; }
+  const il=e.ilgeun; if(il&&!lv.has(il)&&!sp.has(il)&&!_ilHolOut(ds)){ if(dep(il)==='vw'){ if(!cgW.has(il)) v++; } else if(!vw.has(il)) c++; }
   if(we||hol) c+=(e.project||[]).filter(id=>!ex(id)&&!vw.has(id)&&!cgW.has(id)).length;
   return {vw:v, cg:c};
 }
@@ -117,9 +117,10 @@ function fillBasicWeekdays() {
     const e={vw:{workers:[],desk:null},cg:{workers:[],desk8:null,desk5:null},project:[],sports:[],xr:[],danjik:null,morningDesk:null,notes:pv.notes||''};
     if(Object.keys(cc).length) e.customCells=JSON.parse(JSON.stringify(cc));
     if(pv.leaveLabels&&Object.keys(pv.leaveLabels).length) e.leaveLabels=JSON.parse(JSON.stringify(pv.leaveLabels));
+    if(pv.danjik2) e.danjik2=pv.danjik2;   // 당직2(배우는 사람, 11-29)는 손입력 칸처럼 남김
     if(isWeekdayForm(ds)){
       const off=new Set(lv[ds]||[]);
-      const ok=p=>!off.has(p.id)&&isContractActive(p,ds)&&!isDispatched(p,ds)&&!cc[p.id];
+      const ok=p=>!off.has(p.id)&&isContractActive(p,ds)&&!isDispatched(p,ds)&&!cc[p.id]&&p.id!==pv.danjik2;
       const put=(dept,arr)=>getStaff(dept,ds).filter(ok).forEach(p=>arr.push(p.id));
       put('VW',e.vw.workers); put('CG',e.cg.workers); put('XR',e.xr); put('PROJECT',e.project); put('SPORTS',e.sports);
       const desk1=dept=>getStaff(dept,ds).find(p=>p.deskPriority===1&&ok(p));
@@ -172,7 +173,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     // 수동 편집(셀 직접입력·조근 교육/추가·뉴오2·메모)만 보존하고 나머지 자동 필드는 스냅샷에서 제거.
     if (opts.phase==='desk' && _prevSnap[ds]) {
       const _pv=_prevSnap[ds];
-      _prevSnap[ds] = { customCells:_pv.customCells, jogeunEdu:_pv.jogeunEdu, jogeunExtra:_pv.jogeunExtra, newsOh2:_pv.newsOh2, weekend8jin2:_pv.weekend8jin2, weekday8jin2:_pv.weekday8jin2, notes:_pv.notes };
+      _prevSnap[ds] = { customCells:_pv.customCells, jogeunEdu:_pv.jogeunEdu, jogeunExtra:_pv.jogeunExtra, newsOh2:_pv.newsOh2, weekend8jin2:_pv.weekend8jin2, weekday8jin2:_pv.weekday8jin2, danjik2:_pv.danjik2, notes:_pv.notes };   // 당직2(배우는 사람, 11-29)도 손입력이라 남김
     }
     // 손으로 넣은 복합 근무 '일/데'·'일/CG' 등(11-28)은 그 사람이 그날 일근 — 생성기가 다른 사람을 일근으로 뽑지 않게
     { const _cc=_prevSnap[ds]?.customCells||{}; Object.keys(_cc).forEach(id=>{ const c=_cc[id]; if(c&&typeof _comboOk==='function'&&_comboOk(c.parts)&&c.parts[0]==='ilgeun') _prevSnap[ds].ilgeun=id; }); }
@@ -586,6 +587,8 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     const _prevDay2 = addDays(dateStr,-2);
     const danjikExitId = targetSchedule[_prevDay1]?.danjik || data.schedule[_prevDay1]?.danjik || null;
     const danjikOffId  = targetSchedule[_prevDay2]?.danjik || data.schedule[_prevDay2]?.danjik || null;
+    const _dj2Exit = targetSchedule[_prevDay1]?.danjik2 || data.schedule[_prevDay1]?.danjik2 || null;   // 당직2(배우는 사람)도 다음 날 퇴근·그다음 날 비번(11-29)
+    const _dj2Off  = targetSchedule[_prevDay2]?.danjik2 || data.schedule[_prevDay2]?.danjik2 || null;
     const existingXr=(data.schedule[dateStr]?.xr||[]);
     let existingDanjik=_prevSnap[dateStr]?.danjik||targetSchedule[dateStr]?.danjik||null;
     const weekendBlock = (dow===6||dow===0) ? [...(weekendWorked[wk]||[])] : [];
@@ -597,12 +600,12 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     // 앞 단계(데스크·당직)나 이전 초안에서 이미 정한 역할(일근·토요 조근·조근 대타·교육 2인 칸 등)을 맡은 사람은 일반 근무자로 또 뽑지 않음
     //  (예전엔 '나머지 채우기'에서 일요일 일근 담당이 그날 근무자로 또 들어감)
     const _ps=_prevSnap[dateStr]||{};
-    const presetRoleIds=[_ps.ilgeun,_ps.satMorning,...Object.values(_ps.jogeunSubs||{}),...(_ps.jogeunExtra||[]),...(_ps.jogeunEdu||[]),_ps.newsOh2,_ps.weekday8jin2,_ps.weekend8jin2].filter(Boolean);
+    const presetRoleIds=[_ps.ilgeun,_ps.satMorning,...Object.values(_ps.jogeunSubs||{}),...(_ps.jogeunExtra||[]),...(_ps.jogeunEdu||[]),_ps.newsOh2,_ps.weekday8jin2,_ps.weekend8jin2,_ps.danjik2].filter(Boolean);
     // 토요일: 다음날(일요일)에 이미 정해진 일근·주말 8진·당직·데스크·근무자(단계별 생성의 앞 단계, 수동 입력)는 토요일에 안 뽑음 — 주말 하루만
     const _nx=(dow===6)?(_prevSnap[addDays(dateStr,1)]||(_outR(addDays(dateStr,1))?_genSchedOn(targetSchedule,addDays(dateStr,1)):null)||{}):{};
     const _nxCustom=(dow===6)?Object.keys(_nx.customCells||{}).filter(id=>!/^(휴무|휴|쉼|대휴|비번|당직비번|퇴근|당직퇴근|신휴가|휴가|연차|반차|Jr\.?휴가|경조|공가|-|0)$/i.test(String(_nx.customCells[id]?.text||'').replace(/\s/g,''))):[];
     const nextDayHold=(dow===6)?[_nx.ilgeun,_nx.weekend8jin,_nx.weekend8jin2,_nx.danjik,_nx.vw?.desk,_nx.cg?.desk8,_nx.cg?.desk5,...(_nx.vw?.workers||[]),...(_nx.cg?.workers||[]),...(_nx.jogeunExtra||[]),...(_nx.jogeunEdu||[]),..._nxCustom].filter(Boolean):[];   // XR 주말 분배는 weekendBlock·토/일 몫이 맡음
-    const baseBlocked=[danjikOffId,danjikExitId,...weekendBlock,...restToday,...customIds,...presetRoleIds,...nextDayHold].filter(Boolean);
+    const baseBlocked=[danjikOffId,danjikExitId,_dj2Off,_dj2Exit,...weekendBlock,...restToday,...customIds,...presetRoleIds,...nextDayHold].filter(Boolean);
     const extraBlocked=[];   // 아래에서 정해지는 당직·평일 공휴일 일근·토요 조근
     const blockedIds=[...baseBlocked,...ilgeunHold,...sunDeskHold];
     // 손입력 칸(출장·교육·회색 특별 작업·N·VW2 등 — 쉬는 글자는 빼고)과 조근 추가·교육 인원은 명단엔 안 넣지만 근무일로는 셈(주 5일·연속)
@@ -1149,6 +1152,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
       sports:sportsPicked,
       xr:xrPicked,
       danjik:existingDanjik,
+      danjik2:_prevSnap[dateStr]?.danjik2||null,   // 당직2(배우는 사람) — 손입력 그대로
       jogeunSubs:finalJogeunSubs,
       ilgeun:ilgeunAssign,
       morningDesk:morningDeskAssign,

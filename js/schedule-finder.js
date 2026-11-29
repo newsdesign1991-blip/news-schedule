@@ -5,6 +5,7 @@ function _DL(ds){ return (!ds||isWeekdayForm(ds)) ? {vw:['VW 데스크','VW데']
 function _getPersonRoles(entry, sid, ds) {   // ds 있으면 조근 부서 기본 '조근'은 평일 틀인 날만
   if (!entry) return [];
   if (entry.danjik===sid) return [{label:'당직',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];
+  if (entry.danjik2===sid) return [{label:'당직2',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];   // 당직 배우는 사람(11-29)
   const roles = [];
   if ((entry.vw?.workers||[]).includes(sid)) roles.push({label:'VW 근무',bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
   if (entry.vw?.desk===sid) roles.push({label:_DL(ds).vw[0],short:_DL(ds).vw[1],bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
@@ -33,7 +34,7 @@ function _dinnerIsRegular(s, ds) {
   const e = data.schedule?.[ds], id = s.id;
   if (!e || s.active === false || !isContractActive(s, ds) || isDispatched(s, ds)) return false;
   if ((data.leaves?.[id] || []).includes(ds) || (data.newLeaves?.[ds] || []).includes(id)) return false;
-  if (getDanjikExitStaff(ds) === id || getDanjikOffStaff(ds) === id) return false;
+  if (getDanjikExitStaff(ds) === id || getDanjikOffStaff(ds) === id || getDanjik2After(ds, 1) === id || getDanjik2After(ds, 2) === id) return false;
   // Time guide: duty 21–next 10, early 04–13, morning desk 09–18, newsOh 11–21, ilgeun 10–21.
   const special = ['danjik','ilgeun','satMorning','morningDesk','newsOh','newsOh2'];
   if (special.some(key => e[key] === id)) return false;
@@ -244,6 +245,7 @@ function renderMySchedule() {
     if (!entry) return [];
     // 당직이면 당직만 표시 (VW/CG 등 다른 근무 역할 생략)
     if (entry.danjik===sid) return [{label:'당직',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];
+    if (entry.danjik2===sid) return [{label:'당직2',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];   // 당직 배우는 사람(11-29)
     const roles = [];
     if ((entry.vw?.workers||[]).includes(sid)) roles.push({label:'VW 근무',bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
     if (entry.vw?.desk===sid) roles.push({label:_DL(ds).vw[0],short:_DL(ds).vw[1],bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
@@ -320,7 +322,7 @@ function renderMySchedule() {
     const isToday=ds===todayStr;
     const onLv=isOnLeave(sid,ds);
     const roles=getRoles(sched[ds],sid,ds);
-    const isExit = !onLv && getDanjikExitStaff(ds)===sid && sched[ds]?.danjik!==sid;
+    const isExit = !onLv && (getDanjikExitStaff(ds)===sid || getDanjik2After(ds,1)===sid) && sched[ds]?.danjik!==sid && sched[ds]?.danjik2!==sid;
     let tag;
     const _cc=sched[ds]?.customCells?.[sid], _ccTxt=String(_cc?.text||'').trim(), _lvTxt=String(sched[ds]?.leaveLabels?.[sid]||'').trim();
     if(onLv) tag=_mwChip(_lvTxt||'휴가', isToday?'rgba(255,255,255,0.22)':'#e8ecf3', isToday?'#fff':'#5f6b7d');   // 경조·공가·Jr.휴가 같은 휴가 이름도

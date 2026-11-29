@@ -128,7 +128,7 @@ document.body.insertAdjacentHTML('beforeend', `
       </div>
     </details>
     <details id="modal-probation-group" class="sm-fold">
-      <summary><span class="form-label">수습기간 <span style="font-weight:500;color:var(--muted);font-size:11px;">(주말·휴일 근무·인원 카운트 제외)</span></span><em class="sm-fold-sum" data-sum="probation"></em></summary>
+      <summary><span class="form-label">수습기간 <span style="font-weight:500;color:var(--muted);font-size:11px;">(주말·휴일 근무 제외)</span></span><em class="sm-fold-sum" data-sum="probation"></em></summary>
       <div class="sm-fold-body" style="display:flex;align-items:center;gap:8px;">
         <input type="date" class="form-input" id="modal-probation-start" style="width:140px;" oninput="_smFoldSummary()">
         <span style="color:var(--muted);font-size:12px;">~</span>

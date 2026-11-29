@@ -1,6 +1,7 @@
 /* [모듈] js/cg-assign.js — CG배정 현황(10-20, PC 사이드바 '근무표' 아래) | 로드 순서 = dashboard.html의 <script> 순서(바꾸지 말 것)
    오늘 출근한 CG 근무자(8데스·5데스 빼고) 카드 + NDS CG의뢰(nds.sbs.co.kr/request-cg)에서 누가 지금 작업 중인지.
-   - 근무자 = 홈 'CG 근무자'와 같은 기준(js/home.js): CG 근무 + XR 근무(10-20: XR도 CG 제작을 늘 해서 포함) + CG·XR 부서 8진·뉴오·일근, 휴가·수습·당직/퇴근·조근·오전데 빼고, 8데스·5데스 빼고
+   - 근무자 = 홈 'CG 근무자'와 같은 기준(js/home.js): CG 근무 + XR 근무(10-20: XR도 CG 제작을 늘 해서 포함) + CG·XR 부서 8진·뉴오·일근, 휴가·당직/퇴근·조근·오전데 빼고, 8데스·5데스 빼고
+     (수습은 여기서만 뺌 — 배정 목록. 홈 인원은 11-29부터 수습도 셈)
    - NDS = 근무표 PC 앱 window.ndApp.ndsCg(오늘) (desktop/nds-cue.js, 공용 계정) — 이 화면을 열어 둔 PC만 20초마다(창이 보일 때만). 웹·옛 앱은 안내만
    - 상태 0002 배정 = 작업 중(파란 빛·깜빡이는 점·'작업 중…'·기자·의뢰/배정 시각), 그 밖 = 대기(회색). 이름은 NDS 디자이너 이름과 근무표 이름이 같아야 맞음
    - 10-20 추가: 프로젝트 인원은 늘 포함, [사람 추가]·카드 ×로 그날만 넣고 빼기(10-21부터 모든 PC 공용 — nd_data 'cgman'.adj, 5초마다 맞춤), 왼쪽 의뢰 ×로 이 PC에서만 숨기기(nd_cga_hide, NDS엔 그대로),
@@ -30,7 +31,7 @@ function _cgaPeople(ds) {
   const entry = data.schedule && data.schedule[ds]; if (!entry) return [];
   const lv = new Set((data.newLeaves && data.newLeaves[ds]) || []);
   const desk = new Set([entry.cg && entry.cg.desk8, entry.cg && entry.cg.desk, entry.cg && entry.cg.desk5].filter(Boolean));
-  const ex = new Set([entry.danjik, typeof getDanjikExitStaff === 'function' ? getDanjikExitStaff(ds) : null, entry.satMorning, entry.morningDesk].filter(Boolean));
+  const ex = new Set([entry.danjik, entry.danjik2, typeof getDanjikExitStaff === 'function' ? getDanjikExitStaff(ds) : null, typeof getDanjik2After === 'function' ? getDanjik2After(ds, 1) : null, entry.satMorning, entry.morningDesk].filter(Boolean));   // 당직2(배우는 사람, 11-29)도
   const jo = new Set(getStaff('조근').map(x => x.id));
   const dept = id => String(deptOn(staffById(id), ds) || '').toLowerCase();
   const vwW = new Set((entry.vw && entry.vw.workers) || []);
@@ -692,6 +693,7 @@ function _cgaRoleTag(name, ds) {
   if (e.morningDesk === id) return '오전데';
   if (e.vw && e.vw.desk === id) return 'VW데';
   if (e.danjik === id) return '당직';
+  if (e.danjik2 === id) return '당직2';
   // 그날 표 칸 그대로(11-03 사용자 — CG 부서 최재영을 [사람 추가]로 넣었는데 오늘 표엔 'VW'인데 부서대로 'CG'로 보였음)
   const dp = String(deptOn(s, ds) || '근무').toUpperCase();
   const r = typeof workCellRole === 'function' ? workCellRole(e, s, ds) : '';

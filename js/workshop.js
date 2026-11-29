@@ -210,8 +210,9 @@ function renderWorkshopTable() {
     const danjikExitId=entry?.importedCells?getDanjikExitStaff(dateStr,_sched):(_sched[addDays(dateStr,-1)]?.danjik||null);
     const danjikOffId=entry?.importedCells?getDanjikOffStaff(dateStr,_sched):(_sched[addDays(dateStr,-2)]?.danjik||null);
     const danjikId=entry?.danjik||null;
+    const danjik2Id=entry?.danjik2||null, _dj2Exit=getDanjik2After(dateStr,1,_sched), _dj2Off=getDanjik2After(dateStr,2,_sched);   // 당직2 = 당직 배우는 사람(11-29)
     const ilgeunId=entry?.ilgeun||null;
-    const _cgExclude=new Set([entry?.danjik,danjikExitId].filter(Boolean));
+    const _cgExclude=new Set([entry?.danjik,danjik2Id,danjikExitId,_dj2Exit].filter(Boolean));
     const jogeunIds=new Set(jogeunCols.map(s=>s.id));
     const jogeunSubReverse={};Object.entries(entry?.jogeunSubs||{}).forEach(([jId,sId])=>{jogeunSubReverse[sId]=jId;});
     const _ilgeunDept=(entry?.ilgeun?(deptOn(staffById(entry.ilgeun),dateStr)||'').toUpperCase():'');
@@ -230,7 +231,7 @@ function renderWorkshopTable() {
     const _newsOhIds=[entry?.newsOh,entry?.newsOh2].filter(id=>id&&!_specialExclude.has(id)&&!_leaveSet.has(id));
     const _newsOhVwAdd=_newsOhIds.filter(id=>!_vwSet.has(id)&&!_cgWorkersSet.has(id)&&(deptOn(staffById(id),dateStr)||'').toLowerCase()==='vw').length;
     const _newsOhCgAdd=_newsOhIds.filter(id=>{if(_vwSet.has(id)||_cgWorkersSet.has(id))return false;const d=(deptOn(staffById(id),dateStr)||'').toLowerCase();return d==='cg'||d==='xr'||_pjOff(id);}).length;
-    const _ilgeunOk=entry?.ilgeun&&!_leaveSet.has(entry.ilgeun)&&!_specialExclude.has(entry?.ilgeun)&&!(isHoliday&&!isWeekend&&isWeekdayForm(dateStr));   // 평일 틀 공휴일 일근은 인원 밖(엑셀 10월 최종 10/5·10/9 합계 수식에 일근 없음, 생성기 인원도 같은 기준)
+    const _ilgeunOk=entry?.ilgeun&&!_leaveSet.has(entry.ilgeun)&&!_specialExclude.has(entry?.ilgeun)&&!_ilHolOut(dateStr);   // 평일 틀 공휴일 일근 규칙(js/core.js _ilHolOut — 4곳 공통)
     // 토·일·공휴일에 PJ가 근무 칸에 있으면(정근으로 일반 근무) CG 인원 — 엑셀 합계 수식이 그날만 PJ 열까지 정근을 셈(10/5·10/9·10/17). 평일 PJ는 프로젝트 근무라 인원 밖
     const _pjAdd=(isWeekend||isHoliday)?(entry?.project||[]).filter(id=>!_excl(id)&&!_vwSet.has(id)&&!_cgWorkersSet.has(id)).length:0;
     const vwCnt=_vwSet.size+(_ilgeunIsVW&&!_cgWorkersSet.has(entry?.ilgeun)&&_ilgeunOk?1:0)+_8jinVwAdd+_newsOhVwAdd;
@@ -311,11 +312,11 @@ function renderWorkshopTable() {
       const dispatched=isDispatched(s,dateStr);
       if(contractOut){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
       else if(dispatched){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
-      else if(s.id===danjikExitId){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
+      else if(s.id===danjikExitId||s.id===_dj2Exit){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
       else if(hasNL){color='#c79a5e';fw='700';text=entry?.leaveLabels?.[s.id]||'신휴가';}
       else if(entry?.satMorning===s.id){workCount[s.id]++;bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';}
-      else if(s.id===danjikOffId&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
-      else if(s.id===danjikId&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text='당직';}
+      else if((s.id===danjikOffId||s.id===_dj2Off)&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
+      else if((s.id===danjikId||s.id===danjik2Id)&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text=(s.id===danjik2Id&&s.id!==danjikId)?'당직2':danjik2Id?'당직1':'당직';}
       else if((entry?.restWorkers||[]).includes(s.id)){color='var(--muted)';text='휴무';}   // 작성소만 '휴무'(배포 근무표는 빈칸, 11-10)
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
       else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
@@ -400,11 +401,11 @@ function renderWorkshopTable() {
       const dispatched=isDispatched(s,dateStr);
       if(contractOut){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
       else if(dispatched){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
-      else if(s.id===danjikExitId){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
+      else if(s.id===danjikExitId||s.id===_dj2Exit){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
       else if(hasNL){color='#c79a5e';fw='700';text=entry?.leaveLabels?.[s.id]||'신휴가';}
       else if(entry?.satMorning===s.id){workCount[s.id]++;bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';}
-      else if(s.id===danjikOffId&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
-      else if(s.id===danjikId&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text='당직';}
+      else if((s.id===danjikOffId||s.id===_dj2Off)&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
+      else if((s.id===danjikId||s.id===danjik2Id)&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text=(s.id===danjik2Id&&s.id!==danjikId)?'당직2':danjik2Id?'당직1':'당직';}
       else if((entry?.restWorkers||[]).includes(s.id)){color='var(--muted)';text='휴무';}   // 작성소만 '휴무'(배포 근무표는 빈칸, 11-10)
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
       else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
@@ -490,7 +491,7 @@ function renderWorkshopTable() {
         else if(_isCgSub(_id)) _addBigo(_id,'CG');
       }
       const _nesc=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-      const _nt = _notesShown(entry?.notes), _ntHtml = _nt ? `<span style="color:#7c3aed;font-weight:600;">${_nesc(_nt)}</span>` : '';
+      const _nt = _notesShown(entry?.notes, entry), _ntHtml = _nt ? `<span style="color:#7c3aed;font-weight:600;">${_nesc(_nt)}</span>` : '';
       const _bg = [..._bigo, _ntHtml].filter(Boolean);
       tbody+=`<td data-bigo="${dateStr}" title="더블클릭: 비고 입력" style="${_bg.length?'font-size:10px;padding:2px 5px;line-height:1.8;vertical-align:middle;text-align:left;white-space:nowrap;':''}cursor:text;">${_bg.join('<br>')}</td>`;   // 더블클릭 → wsBigoEdit(11-09)
     }
@@ -567,6 +568,7 @@ function _brushClearStaff(entry, staffId, ds, leaves = data.draft?.newLeaves) {
   entry.sports  = (entry.sports||[]).filter(id=>id!==staffId);
   entry.xr      = (entry.xr||[]).filter(id=>id!==staffId);
   if (entry.danjik===staffId)      entry.danjik = null;
+  if (entry.danjik2===staffId)     entry.danjik2 = null;   // 당직2(배우는 사람, 11-29)
   if (entry.morningDesk===staffId) entry.morningDesk = null;
   if (entry.satMorning===staffId)  entry.satMorning = null;
   if (entry.ilgeun===staffId)      entry.ilgeun = null;
@@ -749,7 +751,7 @@ function wsCellClick(td, event) {
 // ===== #7 셀 더블클릭 타이핑: 근무명 인식 → 정식 셀(브러시 재사용), 미인식 → 직접입력 텍스트 =====
 const WS_TYPE_MAP = {
   '정근':'work','근무':'work',
-  '당직':'danjik',
+  '당직':'danjik','당직1':'danjik','당직①':'danjik',   // 당직1 = 그날 당직, 당직2 = 배우는 사람(아래 special:dj2, 11-29)
   '조근':'jogeun','조근추가':'jogeun','토요조근':'jogeun','토조근':'jogeun',
   '오전데':'ojende','오전데스크':'ojende',
   '8진':'8jin','팔진':'8jin',
@@ -822,7 +824,7 @@ function wsBigoEdit(td){
   const ds=td.dataset.bigo;
   if (!ds || td.querySelector('input.ws-type-input')) return;
   if (typeof closeCellPop==='function') closeCellPop();
-  const cur=_notesShown(data.draft?.schedule?.[ds]?.notes);
+  const cur=_notesShown(data.draft?.schedule?.[ds]?.notes, data.draft?.schedule?.[ds]);
   const inp=document.createElement('input');
   inp.className='ws-type-input'; inp.value=cur; inp.placeholder='비고 입력 후 Enter';
   inp.setAttribute('style','width:100%;min-width:150px;box-sizing:border-box;border:1.5px solid var(--accent);border-radius:4px;font-size:11px;padding:1px 4px;outline:none;');
@@ -1608,6 +1610,7 @@ function _wsCtxOpen(td,ev){
   m.innerHTML=`<div class="ws-ctx-head"><b>${head}</b><span>오른쪽 클릭 메뉴</span></div>
     <div class="ws-ctx-body">
       ${sec('근무',WS_CTX_WORK.map(([k,l])=>chip(`data-type="${k}"`,l,brushStyle(k))).join(''))}
+      ${sec('당직',byGroup('당직'),'당직2 = 배우는 사람(다음 날 퇴근, 인원 X)')}
       ${sec('인원 집계 제외',byGroup('인원 집계 제외'),'칸에만 보이고 인원엔 안 셈')}
       ${sec('출장 · 교육 · 기타',byGroup('출장 · 교육 · 기타'),'인원에서 빠짐')}
       ${sec('휴가',byGroup('휴가'))}

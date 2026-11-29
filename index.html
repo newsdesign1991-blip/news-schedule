@@ -54,7 +54,7 @@ window.addEventListener('error', function(e){ var t=e.target, u=t&&(t.src||t.hre
 <link rel="stylesheet" href="css/notice-poll.css?v=01718f6c">
 <link rel="stylesheet" href="css/toss-common.css?v=25a65ef5">
 <link rel="stylesheet" href="css/calendar.css?v=fb8bf996">
-<link rel="stylesheet" href="css/table.css?v=76d1d738">
+<link rel="stylesheet" href="css/table.css?v=ba31334a">
 <link rel="stylesheet" href="css/modal.css?v=a328feb2">
 <link rel="stylesheet" href="css/admin.css?v=8a56f85e">
 <link rel="stylesheet" href="css/gantt-etc.css?v=359c7443">
@@ -627,6 +627,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
         <button class="tbl-btn" onclick="tableThisPeriod()">이번 기간</button>
         <button class="tbl-btn" onclick="captureSchedule()" title="현재 근무표를 PNG 이미지로 저장"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-4.5-4.5L5 21"/></svg>이미지로 저장</button>
         <button class="tbl-btn" onclick="printSchedule()" title="근무표 인쇄(미리보기)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>인쇄</button>
+        <button class="tbl-btn" id="tbl-sd-btn" style="display:none;" onclick="openSpecialDutyPicker()" title="특수 근무 창을 띄워 둔 채로 칸을 눌러 넣기(관리자)">특수 근무</button>
         <button class="tbl-btn" id="tbl-del-pub" style="display:none;background:#fdecea;color:#d65a52;border:1px solid #f3c2bd;" onclick="openDeletePublished()">🗑 배포 삭제</button>
       </div>
     </div>
@@ -964,7 +965,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 
         </div>
         <div id="probation-group" style="margin-top:8px;">
-          <label class="form-label" style="margin-bottom:4px;">수습기간 <span style="font-weight:500;color:var(--muted);font-size:11px;">(이 기간 동안 주말·휴일 근무 및 인원 카운트 제외)</span></label>
+          <label class="form-label" style="margin-bottom:4px;">수습기간 <span style="font-weight:500;color:var(--muted);font-size:11px;">(이 기간 동안 주말·휴일 근무 제외)</span></label>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <input type="date" class="form-input" id="staff-probation-start" style="width:150px;">
             <span style="color:var(--muted);font-size:12px;">~</span>
@@ -1232,7 +1233,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <div class="app-version-m" id="app-version-m"></div>
 </main>
 <!-- 빌드 버전(한 곳에서 사이드바+모바일 동시 표기): 배포 때마다 이 값만 갱신 -->
-<script>(function(){var v='v2026.11.29 00:06';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
+<script>(function(){var v='v2026.11.29 09:42';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
 
 <!-- 마스터 로그인: 페이지 맨 하단 투명 버튼(보이지 않음) -->
 
@@ -1489,27 +1490,27 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
   <div id="cell-pop-opts" style="display:flex;flex-direction:column;gap:4px;"></div>
 </div>
 
-<script src="js/core.js?v=036b22a9"></script>
+<script src="js/core.js?v=4850854c"></script>
 <script src="js/project-gantt.js?v=64b2c52b"></script>
 <script src="js/nav-admin.js?v=4d18ca03"></script>
-<script src="js/home.js?v=ed0259f5"></script>
-<script src="js/table-view.js?v=97ab2e3f"></script>
-<script src="js/calendar.js?v=bcbdb483"></script>
-<script src="js/generation.js?v=50900545"></script>
-<script src="js/workshop.js?v=b137c73b"></script>
-<script src="js/excel-import.js?v=c986da40"></script>
+<script src="js/home.js?v=4ec0ee38"></script>
+<script src="js/table-view.js?v=44fd73de"></script>
+<script src="js/calendar.js?v=057f9675"></script>
+<script src="js/generation.js?v=3a41767f"></script>
+<script src="js/workshop.js?v=f0fc1287"></script>
+<script src="js/excel-import.js?v=4b23a79f"></script>
 <script src="js/events.js?v=291f1d5a"></script>
 <script src="js/publish.js?v=a6c0e575"></script>
 <script src="js/leave-request.js?v=270302b9"></script>
 <script src="js/staff.js?v=f01496d9"></script>
 <script src="js/admin.js?v=04eecb64"></script>
-<script src="js/cell-edit.js?v=77141c62"></script>
+<script src="js/cell-edit.js?v=f593f552"></script>
 <script src="js/login-ui.js?v=f0bebddd"></script>
 <script src="js/notice.js?v=126f20c7"></script>
 <script src="js/poll.js?v=d5d86108"></script>
-<script src="js/schedule-finder.js?v=55afceb2"></script>
+<script src="js/schedule-finder.js?v=f0d99685"></script>
 <script src="js/sync-init.js?v=30e124e2"></script>
-<script src="js/a2hs.js?v=d9550407"></script>
+<script src="js/a2hs.js?v=f51100f5"></script>
 <script src="js/staff-modal.js?v=9119107a"></script>
 <script src="js/pull-refresh.js?v=a1b4c3d8"></script>
 <script src="js/nd-select.js?v=07611e9c"></script>
@@ -1522,8 +1523,8 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <script src="js/holiday-work.js?v=c473d2ad"></script>
 <script src="js/onboard.js?v=340381f5"></script>
 <script src="js/home-tiles.js?v=68cfb2c2"></script>
-<script src="js/cg-assign.js?v=f7ce57e3"></script>
-<script src="js/app-mode.js?v=60b3d043"></script>
+<script src="js/cg-assign.js?v=dda2ffbb"></script>
+<script src="js/app-mode.js?v=36d51761"></script>
 <script src="js/look-chara.js?v=68bd9561"></script>
 <script src="js/look.js?v=c6dae872"></script>
 <script src="js/look-pack.js?v=e0fe3d3a"></script>

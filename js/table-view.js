@@ -5,7 +5,8 @@
 // 반환: '당직'·'조근'·'일근'·'휴가'·'퇴근'·'뉴.오'·'뉴.오2'·'8진'·'8진2'·'근무'·''(비어 있음) 또는 엑셀/수동 칸이면 그 글자
 function workCellRole(entry, s, ds) {
   const leaves = data.newLeaves?.[ds] || [];
-  const byText = t => { const k = (typeof WORK_TYPE_MAP !== 'undefined') ? WORK_TYPE_MAP[_normalizeImportedWorkType(t)] : null;
+  const byText = t => { const k = (typeof _importWorkKind === 'function') ? _importWorkKind(t) : (typeof WORK_TYPE_MAP !== 'undefined') ? WORK_TYPE_MAP[_normalizeImportedWorkType(t)] : null;   // 그림 번호 일근①② = 일근(11-29)
+    if (k === 'rest') return '';   // 휴무·퇴근빵 = 쉬는 날(휴일 근무·근무 중 표시에서도 빠짐)
     const cp = (!k && typeof _dutyCombo === 'function') ? _dutyCombo(t) : null;   // 복합 근무(일/데·일/CG …) = 앞 역할(일근)로 셈(11-28)
     if (cp && typeof COMBO_BASE !== 'undefined' && COMBO_BASE[cp[0]]) return COMBO_BASE[cp[0]].label;
     return k==='danjik' ? '당직' : k==='jogeun' ? '조근' : k==='ilgeun' ? '일근' : k==='leave' ? '휴가' : /^(퇴근|당직퇴근)$/.test(t) ? '퇴근' : String(t||'').trim(); };
@@ -15,11 +16,12 @@ function workCellRole(entry, s, ds) {
   if (custom?.text) return byText(custom.text);
   if (!isContractActive(s, ds) || isDispatched(s, ds)) return '';
   const dow = new Date(ds+'T00:00:00').getDay(), isWeekend = dow===0||dow===6, isHoliday = !!(data.holidays && data.holidays[ds]);
-  if (s.id === getDanjikExitStaff(ds)) return '퇴근';
+  if (s.id === getDanjikExitStaff(ds) || s.id === getDanjik2After(ds, 1)) return '퇴근';
   if (leaves.includes(s.id)) return '휴가';
   if (entry?.satMorning === s.id) return '조근';
-  if (s.id === getDanjikOffStaff(ds) && !_hasBrush(entry, s.id, 'work', ds)) return '';
+  if ((s.id === getDanjikOffStaff(ds) || s.id === getDanjik2After(ds, 2)) && !_hasBrush(entry, s.id, 'work', ds)) return '';
   if (entry && s.id === entry.danjik) return '당직';
+  if (entry && s.id === entry.danjik2) return '당직2';   // 당직 배우는 사람(11-29) — 통계 당직 수엔 안 듦, 휴일 근무엔 듦
   if ((entry?.restWorkers||[]).includes(s.id)) return '';
   if ((entry?.jogeunEdu||[]).includes(s.id)) return '조근';
   if (entry?.newsOh === s.id) return '뉴.오';
@@ -443,6 +445,7 @@ function renderTable() {
   const now = new Date();
   const todayStr = toDateStr(now.getFullYear(), now.getMonth()+1, now.getDate());
   { const _dpb=document.getElementById('tbl-del-pub'); if(_dpb) _dpb.style.display = isAdmin ? 'inline-block' : 'none'; }
+  { const _sdb=document.getElementById('tbl-sd-btn'); if(_sdb) _sdb.style.display = isAdmin ? 'inline-block' : 'none'; }   // 특수 근무 띄워 두기(11-29)
 
   // 배포된 근무표가 없을 경우 안내
   if (!Object.keys(data.schedule||{}).length) {
@@ -583,10 +586,11 @@ function renderTable() {
     const danjikExitId=getDanjikExitStaff(dateStr);
     const danjikOffId=getDanjikOffStaff(dateStr);
     const danjikId=entry?.danjik||null;
+    const danjik2Id=entry?.danjik2||null, _dj2Exit=getDanjik2After(dateStr,1), _dj2Off=getDanjik2After(dateStr,2);   // 당직2 = 당직 배우는 사람(11-29) — 다음 날 퇴근·비번도 같이
     const ilgeunId=entry?.ilgeun||null;
 
     // VW / CG daily counts (당직·퇴근·SPORTS·조근 제외)
-    const _cgExclude=new Set([entry?.danjik,danjikExitId].filter(Boolean));
+    const _cgExclude=new Set([entry?.danjik,danjik2Id,danjikExitId,_dj2Exit].filter(Boolean));
     const jogeunIds=new Set(jogeunCols.map(s=>s.id));
     const jogeunSubReverse={};Object.entries(entry?.jogeunSubs||{}).forEach(([jId,sId])=>{jogeunSubReverse[sId]=jId;});
     const _ilgeunDept=(entry?.ilgeun?(deptOn(staffById(entry.ilgeun),dateStr)||'').toUpperCase():'');
@@ -605,7 +609,7 @@ function renderTable() {
     const _newsOhIds=[entry?.newsOh,entry?.newsOh2].filter(id=>id&&!_specialExclude.has(id)&&!_leaveSet.has(id));
     const _newsOhVwAdd=_newsOhIds.filter(id=>!_vwSet.has(id)&&!_cgWorkersSet.has(id)&&(deptOn(staffById(id),dateStr)||'').toLowerCase()==='vw').length;
     const _newsOhCgAdd=_newsOhIds.filter(id=>{if(_vwSet.has(id)||_cgWorkersSet.has(id))return false;const d=(deptOn(staffById(id),dateStr)||'').toLowerCase();return d==='cg'||d==='xr'||_pjOff(id);}).length;
-    const _ilgeunOk=entry?.ilgeun&&!_leaveSet.has(entry.ilgeun)&&!_specialExclude.has(entry?.ilgeun)&&!(isHoliday&&!isWeekend&&isWeekdayForm(dateStr));   // 평일 틀 공휴일 일근은 인원 밖(엑셀 10월 최종 10/5·10/9 합계 수식에 일근 없음, 생성기 인원도 같은 기준)
+    const _ilgeunOk=entry?.ilgeun&&!_leaveSet.has(entry.ilgeun)&&!_specialExclude.has(entry?.ilgeun)&&!_ilHolOut(dateStr);   // 평일 틀 공휴일 일근 규칙(js/core.js _ilHolOut — 4곳 공통)
     // 토·일·공휴일에 PJ가 근무 칸에 있으면(정근으로 일반 근무) CG 인원 — 엑셀 합계 수식이 그날만 PJ 열까지 정근을 셈(10/5·10/9·10/17). 평일 PJ는 프로젝트 근무라 인원 밖
     const _pjAdd=(isWeekend||isHoliday)?(entry?.project||[]).filter(id=>!_excl(id)&&!_vwSet.has(id)&&!_cgWorkersSet.has(id)).length:0;
     const vwCnt=_vwSet.size+(_ilgeunIsVW&&!_cgWorkersSet.has(entry?.ilgeun)&&_ilgeunOk?1:0)+_8jinVwAdd+_newsOhVwAdd;
@@ -642,11 +646,11 @@ function renderTable() {
       const dispatched=isDispatched(s,dateStr);
       if(contractOut){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
       else if(dispatched){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
-      else if(s.id===danjikExitId){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
+      else if(s.id===danjikExitId||s.id===_dj2Exit){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
       else if(hasNL){color='#c79a5e';fw='700';text=entry?.leaveLabels?.[s.id]||'신휴가';}
       else if(entry?.satMorning===s.id){workCount[s.id]++;bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';}
-      else if(s.id===danjikOffId&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
-      else if(s.id===danjikId&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text='당직';}
+      else if((s.id===danjikOffId||s.id===_dj2Off)&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
+      else if((s.id===danjikId||s.id===danjik2Id)&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text=(s.id===danjik2Id&&s.id!==danjikId)?'당직2':danjik2Id?'당직1':'당직';}
       else if((entry?.restWorkers||[]).includes(s.id)){text=' ';}
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
       else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
@@ -734,11 +738,11 @@ function renderTable() {
       const dispatched=isDispatched(s,dateStr);
       if(contractOut){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
       else if(dispatched){bg='';color='';text=' ';extraStyle='box-shadow:inset 0 0 0 1000px rgba(0,0,0,0.08);';}
-      else if(s.id===danjikExitId){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
+      else if(s.id===danjikExitId||s.id===_dj2Exit){bg='var(--r-exit-bg)';color='var(--r-exit-fg)';fw='700';text='퇴근';workCount[s.id]++;}
       else if(hasNL){color='#c79a5e';fw='700';text=entry?.leaveLabels?.[s.id]||'신휴가';}
       else if(entry?.satMorning===s.id){workCount[s.id]++;bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';}
-      else if(s.id===danjikOffId&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
-      else if(s.id===danjikId&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text='당직';}
+      else if((s.id===danjikOffId||s.id===_dj2Off)&&!_hasBrush(entry,s.id,'work',dateStr)){text='';}
+      else if((s.id===danjikId||s.id===danjik2Id)&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text=(s.id===danjik2Id&&s.id!==danjikId)?'당직2':danjik2Id?'당직1':'당직';}
       else if((entry?.restWorkers||[]).includes(s.id)){text=' ';}
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
       else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
@@ -814,7 +818,7 @@ function renderTable() {
     });
     const bigoHtml=bigoItems.map(b=>`<span style="display:inline-block;font-size:10px;padding:1px 5px;border-radius:4px;background:${b.bg};color:${b.color};font-weight:700;white-space:nowrap;margin:1px;">${b.name}: ${b.note}</span>`).join('');
     const _nesc2=t=>String(t==null?'':t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-    const _nt2 = _notesShown(entry?.notes), _ntHtml2 = _nt2 ? `<span style="display:block;font-size:10px;color:#7c3aed;font-weight:600;margin-top:2px;white-space:nowrap;">${_nesc2(_nt2)}</span>` : '';
+    const _nt2 = _notesShown(entry?.notes, entry), _ntHtml2 = _nt2 ? `<span style="display:block;font-size:10px;color:#7c3aed;font-weight:600;margin-top:2px;white-space:nowrap;">${_nesc2(_nt2)}</span>` : '';
     tbody+=`<td style="padding:3px 6px;white-space:nowrap;text-align:left;">${(bigoHtml||_ntHtml2)?(bigoHtml+_ntHtml2):'<span style="color:var(--muted);font-size:10px;">-</span>'}</td>`;
 
     tbody+='</tr>';

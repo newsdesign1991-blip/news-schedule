@@ -327,10 +327,14 @@ function parseExcelSchedule() {
       }
       // 표 오른쪽 바깥 메모 '이름 근무'(실제 일정표 11월: AV7 '양기태 8진' — 표 칸은 N) → 그 사람 칸은 메모 근무로, 원래 칸 글자는 비고에(10-27 사용자 'N보다 8진이 중요')
       for (let c=Number.isFinite(tableRight)?tableRight+1:row.length; c<row.length; c++) {
-        const m=_withPic(String(row[c]||'').trim(), r+sheetStart.r, c+sheetStart.c).match(/^([가-힣]{1,5})\s*[:：]?\s*(\S+)$/); if(!m) continue;   // '양기태 8진'+그림② → 8진②
+        // 날짜 서식이 걸린 글자 칸은 sheet_to_json 이 'Invalid Date'로 줌 → 칸 글자 그대로 읽음(11-29 점검: 11월 개편수정 AV7 '양기태 8진2'가 통째로 빠졌음)
+        const _mc=(XLSX.utils.encode_cell&&ws)?ws[XLSX.utils.encode_cell({r:r+sheetStart.r, c:c+sheetStart.c})]:null, _mv=(_mc&&_mc.t==='s')?_mc.v:row[c];
+        const m=_withPic(String(_mv||'').trim(), r+sheetStart.r, c+sheetStart.c).match(/^([가-힣]{1,5})\s*[:：]?\s*(\S+)$/); if(!m) continue;   // '양기태 8진'+그림② → 8진②
         const k=WORK_TYPE_MAP[_normalizeImportedWorkType(m[2])]; if(!k||k==='skip'||!colMap.some(x=>x.name===m[1])) continue;
         const i=entries.findIndex(e=>e.name===m[1]), was=i>=0?entries[i].workType:'';
         if (was===m[2]) continue;
+        // 칸이 N(또는 빈 칸)일 때만 메모 근무로 칸을 바꿈(10-27 'N보다 8진이 중요'). 다른 근무가 적힌 칸은 엑셀 그대로 두고 메모는 비고로 — 비고 '이름 8진'은 홈·알림이 그날 8진으로 앎, 인원은 엑셀대로(11-17)
+        if (was && WORK_TYPE_MAP[_normalizeImportedWorkType(was)]!=='nocount') { _nNotes.push(m[1]+' '+m[2]); continue; }
         if (i>=0) entries[i]={name:m[1],workType:m[2]}; else entries.push({name:m[1],workType:m[2]});
         if (was) _nNotes.push(m[1]+' '+was);
       }
@@ -594,13 +598,38 @@ const WORK_TYPE_MAP = {
   '오전8데': 'ojende8', '오전8데스': 'ojende8',
   // 부서명 라벨 = "그 부서에서 근무". 같은 부서면 정근, 타부서 사람이면 대체로 자동 표시(cg.workers/vw.workers).
   'CG': 'cg-sub', 'VW': 'vw-sub', 'VW1': 'vw-sub', 'VW2': 'vw2', 'vw2': 'vw2', '정근2': 'vw2', 'CG2': 'cg2', 'cg2': 'cg2',
-  '당직2': 'dj2', '조근2': 'jo2', '일근2': 'il2',   // 2 붙은 근무(11-10) = 칸에만 보이고 근무 인원엔 안 셈(8진2·뉴.오2 는 진짜 두 번째 근무라 따로)   // VW2(VW②) = 배우는 중(깍두기) — 칸에만 보이고 인원 수엔 안 셈
+  '당직2': 'danjik2',   // 당직2 = 당직 배우는 사람(11-29 사용자, 12월 초판 당직1 + 당직2) — 빨간 당직 칸, 다음 날 퇴근, 인원 X
+  '조근2': 'jo2', '일근2': 'il2',   // 2 붙은 근무(11-10) = 칸에만 보이고 근무 인원엔 안 셈(8진2·뉴.오2 는 진짜 두 번째 근무라 따로)   // VW2(VW②) = 배우는 중(깍두기) — 칸에만 보이고 인원 수엔 안 셈
+  '당직1': 'danjik', '일근1': 'ilgeun', '조근1': 'jogeun', '정근1': 'work',   // 1 붙은 근무 = 그 근무(8진1·뉴.오1 처럼, 11-29 점검: 12월 초판 '당직1'이 빨간 당직)
+  '휴무': 'rest', '퇴근빵': 'rest',   // 쉬는 날(휴가 아님) — 칸엔 엑셀 글자, 근무일·인원 X(11-29 점검: 12월 초판 엑셀 주황 글자)
   // 당직 지정 시 자동 계산되는 항목 → 가져오기에서 무시
   '퇴근': 'skip', '당직퇴근': 'skip', '비번': 'skip', '당직비번': 'skip'
 };
+// 엑셀 칸 글자 → 근무 종류. 칸 위 그림 번호(①②)는 '그날 몇 번째'(엑셀 합계는 글자만 셈, 11-29 점검): 일근①② = 둘 다 일근(손으로 친 '일근2'=안 셈과 다름),
+//  표에 없는 'X①'(데스크①·5데스② …) = X. 8진②·뉴.오②(두 번째 자리)·VW②·정근②(배우는 중)는 표에 있는 그대로
+function _importWorkKind(t) {
+  const s = String(t || ''), k = WORK_TYPE_MAP[_normalizeImportedWorkType(s)];
+  if (!/[①-⑨]\s*$/.test(s)) return k;
+  const base = _normalizeImportedWorkType(s.replace(/[①-⑨]\s*$/, ''));
+  if ((base === '일근' || k === undefined) && WORK_TYPE_MAP[base] !== undefined) return WORK_TYPE_MAP[base];
+  return k;
+}
 
 // 예전 가져오기가 남긴 '이름:글자(수동입력 필요)' 중 지금은 아는 글자는 안 보이게(저장 값은 그대로)
-function _notesShown(n){ return String(n||'').replace(/(?:^|,\s*)[^,:]+:([^,()]+)\(수동입력 필요\)/g,(m,t)=>(WORK_TYPE_MAP[t]||(typeof _dutyCombo==='function'&&_dutyCombo(t)))?'':m).replace(/^,\s*/,''); }
+//  entry 를 주면 그 사람이 그날 실제로 들어가 있을 때만 숨김(11-29 점검: 11/28 가져온 12월은 일/CG·일/데·당직1 이 비고에만 있고 배정은 없음 → 다시 가져오거나 손으로 넣을 때까지 알림 유지). 휴무처럼 넣을 자리가 없는 글자는 숨김
+function _notesShown(n,entry){ return String(n||'').replace(/(?:^|,\s*)([^,:]+):([^,()]+)\(수동입력 필요\)/g,(m,nm,t)=>{
+  const k=_importWorkKind(t), cb=!k&&typeof _dutyCombo==='function'&&_dutyCombo(t);
+  if(!k&&!cb) return m;   // 아직 모르는 글자
+  if(!entry||k==='rest'||k==='skip') return '';
+  const s=(data.staff||[]).find(x=>x.name===nm.trim());
+  return (!s||_entryHas(entry,s.id))?'':m;
+}).replace(/^,\s*/,''); }
+// 그 사람이 그날 칸에 무엇으로든 들어가 있나(역할 자리·명단·손입력 칸)
+function _entryHas(e,id){
+  if(!e||!id) return false;
+  if([e.ilgeun,e.danjik,e.danjik2,e.weekday8jin,e.weekday8jin2,e.weekend8jin,e.weekend8jin2,e.newsOh,e.newsOh2,e.morningDesk,e.satMorning,e.vw?.desk,e.cg?.desk8,e.cg?.desk5].includes(id)) return true;
+  return [e.vw?.workers,e.cg?.workers,e.xr,e.project,e.sports,e.restWorkers,e.jogeunExtra,e.jogeunEdu].some(a=>(a||[]).includes(id))||!!e.customCells?.[id]?.text;
+}
 
 function applyImageSchedule() {
   if (!_imgParsedData) return;
@@ -611,9 +640,26 @@ function applyImageSchedule() {
     _doApplyImageSchedule([]);
   }
 }
+// 모르는 이름과 한 글자만 다른 지금 직원(엑셀 오타 후보, 11-29: 12월 초판 '한민희' = 현민희) — 고르기만 권함, 저절로 잇지 않음(이소정·이종정처럼 진짜 다른 사람도 있음)
+function _xlSimilarStaff(name) {
+  const n = [...String(name||'')];
+  return (data.staff||[]).filter(s => s.active !== false && s.name && s.name !== name && [...s.name].length === n.length && [...s.name].filter((ch,i) => ch !== n[i]).length === 1);
+}
+// 고른 연결대로 가져온 이름을 기존 직원 이름으로 바꿈 → 연결한 이름 Set
+function _xlLinkNames() {
+  const linked = new Set();
+  (_unknownNames||[]).forEach(name => {
+    const to = document.getElementById('un-link-'+name)?.value; if (!to) return;
+    (_imgParsedData.schedule||[]).forEach(d => (d.entries||[]).forEach(e => { if (e.name === name) e.name = to; }));
+    _imgParsedData.staffNames = (_imgParsedData.staffNames||[]).map(n => n === name ? to : n);
+    linked.add(name);
+  });
+  return linked;
+}
 function _showUnknownStaffPopup(names) {
-  let html = names.map(name => `
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;padding:8px;border:1px solid var(--border);border-radius:8px;">
+  let html = names.map(name => { const sim = _xlSimilarStaff(name); return `
+    <div style="margin-bottom:10px;padding:8px;border:1px solid var(--border);border-radius:8px;">
+    <div style="display:flex;align-items:center;gap:8px;">
       <span style="font-weight:600;font-size:13px;min-width:70px;">${name}</span>
       <select class="form-select" id="un-dept-${name}" style="flex:1;font-size:12px;">
         <option value="VW">VW</option><option value="CG" selected>CG</option>
@@ -625,27 +671,38 @@ function _showUnknownStaffPopup(names) {
         <option value="freelancer">프리랜서</option>
       </select>
       <label style="font-size:12px;white-space:nowrap;"><input type="checkbox" id="un-skip-${name}"> 건너뜀</label>
-    </div>`).join('');
+    </div>${sim.length ? `
+    <div style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--muted);">
+      <span style="white-space:nowrap;">비슷한 이름이 있어요</span>
+      <select class="form-select" id="un-link-${name}" style="flex:1;font-size:12px;">
+        <option value="">새 직원으로 등록</option>
+        ${sim.map(s => `<option value="${s.name}">${s.name}(${s.dept}) 와 같은 사람 — 엑셀 오타</option>`).join('')}
+      </select>
+    </div>` : ''}
+    </div>`; }).join('');
   document.getElementById('unknown-staff-list').innerHTML = html;
   document.getElementById('unknown-staff-modal').style.display = 'flex';
 }
 function registerUnknownStaff() {
-  const skip = [];
+  const skip = [], linked = _xlLinkNames(); let added = 0;
   _unknownNames.forEach(name => {
+    if (linked.has(name)) return;   // 기존 직원으로 연결 → 등록 안 함
     if (document.getElementById('un-skip-'+name)?.checked) { skip.push(name); return; }
     const dept = document.getElementById('un-dept-'+name)?.value || 'CG';
     const type = document.getElementById('un-type-'+name)?.value || 'employee';
     const newId = Date.now().toString(36)+Math.random().toString(36).substr(2,4);
     data.staff.push({id:newId,name,dept,deskPriority:null,morningDeskPriority:null,canDanjik:false,canSatMorning:false,canIlgeun:false,canVW:false,canCG:true,can3D:false,canNewsOh:false,canWeekend8jin:false,canWeekday8jin:false,active:true,availableDays:[],employmentType:type});
+    added++;
   });
-  saveData(data);
+  if (added) saveData(data);
   document.getElementById('unknown-staff-modal').style.display = 'none';
   _doApplyImageSchedule(skip);
   toast('등록 완료 후 근무표에 적용했습니다','success');
 }
 function skipUnknownStaff() {
+  const linked = _xlLinkNames();   // 연결을 고른 이름은 건너뛰지 않고 그 직원으로
   document.getElementById('unknown-staff-modal').style.display = 'none';
-  _doApplyImageSchedule(_unknownNames);
+  _doApplyImageSchedule(_unknownNames.filter(n => !linked.has(n)));
 }
 // 엑셀 원문은 계산된 근무와 별도로 보존한다. 이후 수동 수정/교환된 셀은 현재 배정을 표시한다.
 function _importCellSignature(entry,id,leaves) {
@@ -665,10 +722,12 @@ function _importCellSignature(entry,id,leaves) {
 function _importCellDisplay(entry,id,leaves) {
   const cell=entry?.importedCells?.[id];
   if(!cell || cell.signature!==_importCellSignature(entry,id,leaves)) return null;
-  const text=cell.text, type=WORK_TYPE_MAP[_normalizeImportedWorkType(text)];
+  const text=cell.text, type=_importWorkKind(text);
   let bg='',color='var(--muted)',fw='500';
-  const palette={nocount:['var(--surface2)','var(--muted)'],ojende8:['','#436bb5'],danjik:['#d65a52','#fff'],jogeun:['var(--r-jogeun-bg)','var(--r-jogeun-fg)'],ilgeun:['var(--r-ilgeun-bg)','var(--r-ilgeun-fg)'],offsite:['#ffc1df','#000000'],'vw-sub':['var(--vw-bg)','var(--vw-light)'],vw2:['var(--vw-bg)','var(--vw-light)'],cg2:['var(--cg-bg)','var(--cg-light)'],dj2:['#fdf0ef','#d65a52'],jo2:['var(--r-jogeun-bg)','var(--r-jogeun-fg)'],il2:['var(--r-ilgeun-bg)','var(--r-ilgeun-fg)'],'cg-sub':['var(--cg-bg)','var(--cg-light)'],newsoh:['var(--r-news-bg)','var(--r-news-fg)'],newsoh2:['var(--r-news2-bg)','var(--r-news2-fg)']};
+  const palette={nocount:['var(--surface2)','var(--muted)'],ojende8:['','#436bb5'],danjik:['#d65a52','#fff'],danjik2:['#d65a52','#fff'],jogeun:['var(--r-jogeun-bg)','var(--r-jogeun-fg)'],ilgeun:['var(--r-ilgeun-bg)','var(--r-ilgeun-fg)'],offsite:['#ffc1df','#000000'],'vw-sub':['var(--vw-bg)','var(--vw-light)'],vw2:['var(--vw-bg)','var(--vw-light)'],cg2:['var(--cg-bg)','var(--cg-light)'],dj2:['#fdf0ef','#d65a52'],jo2:['var(--r-jogeun-bg)','var(--r-jogeun-fg)'],il2:['var(--r-ilgeun-bg)','var(--r-ilgeun-fg)'],'cg-sub':['var(--cg-bg)','var(--cg-light)'],newsoh:['var(--r-news-bg)','var(--r-news-fg)'],newsoh2:['var(--r-news2-bg)','var(--r-news2-fg)']};
   if(palette[type]) [bg,color]=palette[type];
+  if(_normalizeImportedWorkType(text).toUpperCase()==='정근2'){ bg='var(--surface2)'; color='var(--text)'; }   // 정근② = 부서 상관없이 회색(손으로 넣은 정근2와 같게, 11-29 점검)
+  if(type==='rest') color='#c79a5e';   // 휴무·퇴근빵 = 엑셀처럼 휴가색 글자
   else if(!type&&typeof _dutyCombo==='function'){ const cp=_dutyCombo(text); if(cp&&COMBO_BASE[cp[0]]){ bg=COMBO_BASE[cp[0]].bg; color=COMBO_BASE[cp[0]].color; } }   // 복합 근무(일/데 등) = 역할(일근) 색
   if(type==='leave')color='#c79a5e';
   if(type==='8jin'||type==='8jin2')color='#d65a52';
@@ -680,7 +739,7 @@ function _importCellDisplay(entry,id,leaves) {
   if(cell.pink){bg='#ffc1df';color='#000000';}   // 분홍 바탕 = 출장·교육·기타(총인원 제외, 글자는 엑셀 그대로)
   if(cell.lav){bg='#ccccff';color='#333333';fw='700';}   // 연보라 바탕 = 근무자로 안 셈(11-28, 글자는 엑셀 그대로)
   if(text && (type!=='work'||cell.pink))fw='700';
-  const count=!!text && text!=='-' && text!=='0' && type!=='leave' && !/^(비번|당직비번)$/.test(text);
+  const count=!!text && text!=='-' && text!=='0' && type!=='leave' && type!=='rest' && !/^(비번|당직비번)$/.test(text);
   return {text,bg,color,fw,count};
 }
 // 그날 VW에서 배우는 사람 — 인원엔 안 세고 홈 VW 목록에만 나옴. 엑셀 칸(손댄 칸 제외)과 손입력 칸 둘 다 봄(이미 가져온 11/2~13은 엑셀 칸에만 있음)
@@ -710,6 +769,7 @@ function _doApplyImageSchedule(skipNames) {
     delete data.draft.newLeaves[ds];
     const entry = data.draft.schedule[ds];
     if (day.note) entry.notes = day.note;   // 엑셀 비고(8뉴스 진입·편성 길이)
+    const _cmbLater = [];   // 복합 근무는 그날 다른 칸을 다 넣은 뒤에(아래)
     day.entries.forEach(({name, workType, gray, pink, lav}) => {
       if (skipSet.has(name)) return;
       const s = (data.staff||[]).find(x=>x.name===name);
@@ -717,7 +777,7 @@ function _doApplyImageSchedule(skipNames) {
       const dOn = (typeof deptOn==='function') ? deptOn(s, ds) : (s.dept||'');   // 시점부서(부서이동 예약 반영) — 기준부서 s.dept 대신 사용
       const shown = _normalizeImportedWorkType(workType, true);   // 칸에 보일 글자(엑셀 번호 ①② 그대로)
       workType = _normalizeImportedWorkType(workType);
-      const wt = WORK_TYPE_MAP[workType];
+      const wt = _importWorkKind(shown);   // 그림 번호 규칙 포함(일근①② = 일근)
       if (wt === 'skip') return;   // 당직퇴근·비번 등 자동 계산 항목은 가져오지 않음
       if (pink && wt !== 'leave') {
         // 분홍 바탕(출장·교육·기타, 10-27 사용자): 무슨 글자든 엑셀에 적힌 그대로 분홍 칸으로, 근무 목록엔 안 넣음 = 인원 집계 제외(특수 근무 '출장 · 교육 · 기타'와 같음)
@@ -732,8 +792,9 @@ function _doApplyImageSchedule(skipNames) {
         applied++; return;
       }
       // 복합 근무(11-28) '일/데'·'일/CG'·'일/VW' 등 — 한 칸에 두 근무, 근무 인원에 셈(엑셀 합계 수식과 같게). 칸 글자는 아래 importedCells 가 엑셀 그대로
-      const _combo = (wt === undefined && typeof _dutyCombo === 'function') ? _dutyCombo(workType) : null;
-      if (_combo) { _dutyComboApply(entry, s.id, ds, _combo); applied++; return; }
+      //  그림 번호 붙은 '일/CG②'도(번호는 _comboParse 가 뗌). 같은 날 일근·8진 칸을 먼저 넣고 맨 뒤에(다른 사람 일근·8진·뉴.오 자리를 덮지 않게 — 11-29 점검)
+      const _combo = (wt === undefined && typeof _dutyCombo === 'function') ? _dutyCombo(shown) : null;
+      if (_combo) { _cmbLater.push([s.id, _combo]); applied++; return; }
       if (wt === undefined) {      // 매핑 안 된 표기(면접관 등) → 자동 배정 않고 메모에 '수동입력 필요' 기록
         entry.notes = (entry.notes ? entry.notes + ', ' : '') + `${name}:${workType}(수동입력 필요)`;
         applied++; return;
@@ -754,6 +815,8 @@ function _doApplyImageSchedule(skipNames) {
         entry.customCells[s.id]={text:shown,bg:'#ffc1df',color:'#000000'};
       } else if (wt === 'danjik') {
         entry.danjik = s.id;
+      } else if (wt === 'danjik2') {
+        entry.danjik2 = s.id;   // 당직 배우는 사람(당직1과 같이)
       } else if (wt === 'desk8') {
         if (!entry.cg.workers.includes(s.id)) entry.cg.workers.push(s.id);
         entry.cg.desk8 = s.id;
@@ -807,7 +870,13 @@ function _doApplyImageSchedule(skipNames) {
           if (!entry.jogeunExtra.includes(s.id)) entry.jogeunExtra.push(s.id);
         }
       } else if (wt === 'ilgeun') {
-        entry.ilgeun = s.id;
+        // 하루 일근 두 명(엑셀 11월 개편수정 12/6 일근①②, 합계는 둘 다 셈): 일근 칸은 한 자리라 두 번째는 자기 부서 명단으로(한 번만 셈, 11-29 점검)
+        if (!entry.ilgeun || entry.ilgeun === s.id) entry.ilgeun = s.id;
+        else if (!_ilHolOut(ds)) _brushAddWorker(entry, s.id, dOn || '');
+      } else if (wt === 'rest') {
+        // 휴무·퇴근빵 = 쉬는 날(휴가 아님): 칸엔 엑셀 글자(importedCells), 근무 명단엔 안 넣음
+        if (!entry.restWorkers) entry.restWorkers = [];
+        if (!entry.restWorkers.includes(s.id)) entry.restWorkers.push(s.id);
       } else if (wt === 'newsoh') {
         if (!entry.newsOh) entry.newsOh = s.id;
         else if (entry.newsOh !== s.id && !entry.newsOh2) entry.newsOh2 = s.id;   // 같은 날 두 번째 뉴.오 → 뉴.오2
@@ -827,6 +896,8 @@ function _doApplyImageSchedule(skipNames) {
       }
       applied++;
     });
+    // 복합 근무(일/데·8진/CG …): 남이 든 일근·8진·뉴.오·데스크 자리는 안 덮음(keep) — 8진·뉴.오는 두 번째 자리, 일근은 자기 부서 명단(엑셀 합계처럼 둘 다 셈)
+    _cmbLater.forEach(([id, parts]) => _dutyComboApply(entry, id, ds, parts, true));
     // 조근 부서: 엑셀 셀이 비어있는 날은 그날 휴무로 명시(가져오기=엑셀 그대로) → 렌더가 자동으로 '조근' 채우는 것 방지.
     //  (엑셀에 값 있으면 그대로: 조근/8진/신휴가 등. 엑셀에 열 자체가 없는 조근원은 건드리지 않음.)
     (function(){

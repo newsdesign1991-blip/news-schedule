@@ -11,6 +11,7 @@ function cellClick(staffId, dateStr, event) {
   if (!isAdmin) return;
   const s=staffById(staffId); if(!s) return;
   event.stopPropagation();
+  if (_sdFloatOn() && _sdPickKey()) { _sdApplyCell(_sdPickKey(), staffId, dateStr, !!_draftCellMode); return; }   // 특수 근무 창을 띄워 두고 고른 근무 → 누른 칸에 바로(11-29)
   const pop=document.getElementById('cell-popover');
   const opts=document.getElementById('cell-pop-opts');
   const dept=s.dept.toLowerCase();
@@ -52,14 +53,16 @@ function morningCellClick(dateStr, event) {
 function closeCellPop() { document.getElementById('cell-popover').style.display='none'; }
 
 // Excel imports and manual choices use the same assignment fields and palette.
-// '2' 붙은 근무(정근2·VW2·CG2·당직2·조근2·일근2, 11-10 사용자) = 칸에만 보이고 근무 인원엔 안 셈(VW2 와 같은 방식 — 손입력 칸이라 근무자 명단에 안 들어감)
+// '2' 붙은 근무(정근2·VW2·CG2·조근2·일근2, 11-10 사용자) = 칸에만 보이고 근무 인원엔 안 셈(VW2 와 같은 방식 — 손입력 칸이라 근무자 명단에 안 들어감)
+// 당직1·당직2(11-29 사용자: 당직2 = 당직을 배우는 사람) = 진짜 당직 자리 — 당직1 = 그날 당직(entry.danjik), 당직2 = entry.danjik2(같이 서고 다음 날 퇴근, 인원·당직 순번 X)
 const SPECIAL_DUTIES = [
+  {key:'dj1',text:'당직1',group:'당직',kind:'danjik',bg:'#d65a52',color:'#fff',tip:'그날 당직(당직2가 같이 배우는 날엔 칸에 당직1)'},
+  {key:'dj2',text:'당직2',group:'당직',kind:'danjik2',bg:'#d65a52',color:'#fff',tip:'당직을 배우는 사람 — 당직1과 같이 서고 다음 날 퇴근, 인원·당직 순번엔 안 셈'},
   {key:'excluded-work',text:'정근',label:'정근 · 집계 제외',group:'인원 집계 제외',bg:'#d9d9d9',color:'#333333',excl:true},
   {key:'n',text:'N',group:'인원 집계 제외',bg:'var(--surface2)',color:'var(--muted)',excl:true},
   {key:'jg2',text:'정근2',group:'인원 집계 제외',bg:'var(--surface2)',color:'var(--text)'},
   {key:'vw2',text:'VW2',group:'인원 집계 제외',bg:'var(--vw-bg)',color:'var(--vw-light)'},
   {key:'cg2',text:'CG2',group:'인원 집계 제외',bg:'var(--cg-bg)',color:'var(--cg-light)'},   // CG 배우는 중(11-10) — VW2 와 같은 방식
-  {key:'dj2',text:'당직2',group:'인원 집계 제외',bg:'#fdf0ef',color:'#d65a52'},
   {key:'jo2',text:'조근2',group:'인원 집계 제외',bg:'var(--r-jogeun-bg)',color:'var(--r-jogeun-fg)'},
   {key:'il2',text:'일근2',group:'인원 집계 제외',bg:'var(--r-ilgeun-bg)',color:'var(--r-ilgeun-fg)'},
   ...['출장','Jr.캠프','AI 교육','교육','면접관','대의원','주.캠','NDS'].map(text=>({key:text,text,group:'출장 · 교육 · 기타',bg:'#ffc1df',color:'#000000'})),
@@ -94,17 +97,26 @@ function _dutyCombo(t){
   return _comboParse(t);
 }
 // 복합 근무를 그날 칸에 넣기(먼저 비우는 건 부르는 쪽). 일근 사람은 자기 부서 쪽 명단엔 안 넣음 — 일근으로 이미 한 명이라 두 번 세지 않게
-function _dutyComboApply(entry,id,ds,parts){
+// keep(엑셀 가져오기, 11-29 점검): 그날 다른 사람이 든 일근·8진·뉴.오·데스크 자리는 안 덮음 — 8진·뉴.오는 두 번째 자리로, 일근 자리가 차 있으면 자기 부서 명단으로(한 번만 셈).
+//  손으로 넣기·다시 생성 뒤 다시 넣기(keep 없음)는 예전처럼 그 자리를 바꿈(보통 8진·일근 칸 바꾸기와 같게)
+function _dutyComboApply(entry,id,ds,parts,keep){
   if(!_comboOk(parts)) return false;
-  const [base,place]=parts, s=staffById(id), vwDept=String(((typeof deptOn==='function'&&s)?deptOn(s,ds):s?.dept)||'').toUpperCase()==='VW';
+  const [base,place]=parts, s=staffById(id), dep=String(((typeof deptOn==='function'&&s)?deptOn(s,ds):s?.dept)||''), vwDept=dep.toUpperCase()==='VW';
   entry.vw ||= {workers:[],desk:null}; entry.vw.workers ||= [];
   entry.cg ||= {workers:[],desk8:null,desk5:null}; entry.cg.workers ||= [];
-  if(base==='ilgeun') entry.ilgeun=id;
-  else if(base==='8jin'){ if(isWeekdayForm(ds)) entry.weekday8jin=id; else entry.weekend8jin=id; }
-  else if(base==='newsoh') entry.newsOh=id;
-  if(place==='desk'){ if(vwDept) entry.vw.desk=id; else entry.cg.desk8=id; }   // 데스크 칸만(명단엔 안 넣음 — 역할로 이미 셈)
-  else if(place==='cg-sub'){ if(!(base==='ilgeun'&&!vwDept)&&!entry.cg.workers.includes(id)) entry.cg.workers.push(id); }
-  else if(place==='vw-sub'){ if(!(base==='ilgeun'&&vwDept)&&!entry.vw.workers.includes(id)) entry.vw.workers.push(id); }
+  const take=(k,k2)=>{ if(!keep||!entry[k]||entry[k]===id){ entry[k]=id; return true; } if(k2&&entry[k2]===id) return true; if(k2&&!entry[k2]){ entry[k2]=id; return true; } return false; };
+  let held=true;
+  if(base==='ilgeun') held=take('ilgeun',null);
+  else if(base==='8jin'){ const k=isWeekdayForm(ds)?'weekday8jin':'weekend8jin'; held=take(k,k+'2'); }
+  else if(base==='newsoh') held=take('newsOh','newsOh2');
+  const asIl=base==='ilgeun'&&held;   // 진짜 일근 자리에 든 사람만 자기 부서 쪽 명단에서 뺌(두 번 안 세게)
+  if(place==='desk'){
+    if(!held){ if(typeof _brushAddWorker==='function') _brushAddWorker(entry,id,dep); else (vwDept?entry.vw.workers:entry.cg.workers).includes(id)||(vwDept?entry.vw.workers:entry.cg.workers).push(id); }   // 역할 자리가 없으면 명단으로 셈
+    const dk=vwDept?'vw':'cg', f=vwDept?'desk':'desk8';
+    if(!keep||!entry[dk][f]||entry[dk][f]===id) entry[dk][f]=id;   // 데스크 칸만(명단엔 안 넣음 — 역할로 이미 셈)
+  }
+  else if(place==='cg-sub'){ if(!(asIl&&!vwDept)&&!entry.cg.workers.includes(id)) entry.cg.workers.push(id); }
+  else if(place==='vw-sub'){ if(!(asIl&&vwDept)&&!entry.vw.workers.includes(id)) entry.vw.workers.push(id); }
   return true;
 }
 // 그 사람 칸이 지금 복합 근무로 보이나(손입력 칸 또는 엑셀 칸) — 표 비고에 'CG대' 등을 또 쓰지 않으려고
@@ -166,6 +178,10 @@ function _assignSpecialDuty(entry, staffId, ds, key, leaves) {
   if(duty.kind==='leave'){
     (leaves[ds] ||= []).push(staffId);
     (entry.leaveLabels ||= {})[staffId]=duty.text;
+  }else if(duty.kind==='danjik'){
+    entry.danjik=staffId;   // 당직1 = 그날 당직(있던 사람 대신)
+  }else if(duty.kind==='danjik2'){
+    entry.danjik2=staffId;   // 당직2 = 배우는 사람(칸은 표가 '당직2' 빨강으로, 다음 날 퇴근도 표가)
   }else if(duty.kind==='ojende8'){
     entry.morningDesk=staffId;
     _brushAddWorker(entry,staffId,'cg');
@@ -178,41 +194,94 @@ function _assignSpecialDuty(entry, staffId, ds, key, leaves) {
   }
   return true;
 }
-function closeSpecialDutyPicker(){
-  document.getElementById('special-duty-modal')?.remove();
+// 띄워 둔 창(11-29 사용자: "창을 따로 띄워 계속 띄워진 상태에서 근무표에 입력"): 근무를 고르면 그 근무가 '넣는 중'이 되고, 창은 열린 채로
+//  근무표 탭·작성소의 칸을 누를 때마다 그 칸에 들어감. 창을 닫으면 넣기도 끝. 제목 줄을 잡고 옮길 수 있음(자리는 이 기기에 기억)
+const _sdFloatOn=()=>!!document.querySelector('#special-duty-modal.sd-float');
+const _sdPickKey=()=>(typeof wsBrushType==='string'&&wsBrushType.startsWith('special:'))?wsBrushType.slice(8):null;
+function closeSpecialDutyPicker(keepBrush){
+  const m=document.getElementById('special-duty-modal'), fl=m&&m.classList.contains('sd-float');
+  m?._offRs?.(); m?.remove();
   _specialDutyTarget=null;
+  document.body.classList.remove('sd-painting');
+  if(fl&&!keepBrush&&_sdPickKey()&&typeof setWsBrush==='function') setWsBrush(wsBrushType);   // 띄워 둔 창을 닫으면 넣기 끝
 }
 function _sdBody(){
-  const t=_specialDutyTarget, all=_allDuties(), groups=['인원 집계 제외','출장 · 교육 · 기타','휴가','복합 근무'];
+  const t=_specialDutyTarget, all=_allDuties(), groups=['당직','인원 집계 제외','출장 · 교육 · 기타','휴가','복합 근무'], on=t?null:_sdPickKey();
   const catOf=g=>Object.keys(DUTY_CATS).find(k=>DUTY_CATS[k].group===g);
-  const note={'인원 집계 제외':'칸에만 보이고 인원엔 안 셈','출장 · 교육 · 기타':'인원에서 빠짐','복합 근무':'근무 인원에 셈'};
-  return `<p>${t?'선택한 날짜의 근무를 바꿔요.':'근무를 고른 뒤 표의 칸을 누르면 들어가요.'} 출장·교육은 엑셀처럼 인원 집계에서 빠지고, <b>복합 근무</b>(일/데·일/CG 등)는 근무 인원에 들어가요. <b>+ 직접 추가</b>로 이름을 마음대로 만들 수 있어요(색·계산은 그 묶음대로).</p>`
+  const note={'당직':'당직2 = 배우는 사람(다음 날 퇴근, 인원 X)','인원 집계 제외':'칸에만 보이고 인원엔 안 셈','출장 · 교육 · 기타':'인원에서 빠짐','복합 근무':'근무 인원에 셈'};
+  const onD=on?_dutyFromKey(on):null;
+  return (t?`<p>선택한 날짜의 근무를 바꿔요. <b>띄워 두기</b>를 누르면 창을 열어 둔 채로 여러 칸에 넣을 수 있어요.</p>`
+      :`<p class="sd-now">${onD?`넣는 중: <b>${_sdEsc(onD.label||onD.text)}</b> — 근무표의 칸을 누르면 들어가요(다시 누르면 그만)`:'근무를 고르고 근무표의 칸을 누르면 들어가요. 창은 띄워 둔 채로 계속 넣을 수 있어요.'}</p>`)
+    +`<p>출장·교육은 엑셀처럼 인원 집계에서 빠지고, <b>복합 근무</b>(일/데·일/CG 등)는 근무 인원에 들어가요. <b>+ 직접 추가</b>로 이름을 마음대로 만들 수 있어요(색·계산은 그 묶음대로).</p>`
     +groups.map(g=>{ const cat=catOf(g);
       return `<h3>${g}${note[g]?`<small class="sd-note">${note[g]}</small>`:''}</h3><div class="special-duty-grid">`+all.filter(d=>d.group===g).map(d=>{ const sw=_dutySwatch(d);
-        return `<button type="button" data-key="${_sdEsc(d.key)}" style="--sd-bg:${sw.bg};--sd-fg:${sw.color}"${d.tip?` title="${_sdEsc(d.tip)}"`:''}>${_sdEsc(d.label||d.text)}${d.kind==='combo'?`<small class="sd-sub">${_sdEsc(COMBO_BASE[d.parts[0]].label+' + '+COMBO_PLACE[d.parts[1]].label)}</small>`:''}${d.custom?`<span class="sd-del" data-del-cat="${d.cat}" data-del-text="${_sdEsc(d.text)}" role="button" aria-label="${_sdEsc(d.text)} 목록에서 빼기" title="목록에서 빼기">×</span>`:''}</button>`; }).join('')
+        return `<button type="button" data-key="${_sdEsc(d.key)}"${on===d.key?' class="sd-on" aria-pressed="true"':''} style="--sd-bg:${sw.bg};--sd-fg:${sw.color}"${d.tip?` title="${_sdEsc(d.tip)}"`:''}>${_sdEsc(d.label||d.text)}${d.kind==='combo'?`<small class="sd-sub">${_sdEsc(COMBO_BASE[d.parts[0]].label+' + '+COMBO_PLACE[d.parts[1]].label)}</small>`:''}${d.custom?`<span class="sd-del" data-del-cat="${d.cat}" data-del-text="${_sdEsc(d.text)}" role="button" aria-label="${_sdEsc(d.text)} 목록에서 빼기" title="목록에서 빼기">×</span>`:''}</button>`; }).join('')
         +(cat?`<button type="button" class="sd-add" data-add-cat="${cat}">+ 직접 추가</button>`:'')+`</div>`; }).join('');
 }
+// staffId 없이 열면(작성소 '특수 근무 ▾'·근무표 탭 '특수 근무') = 띄워 두는 창. 칸을 눌러 연 창은 예전처럼 그 칸만(제목 줄 '띄워 두기'로 바꿀 수 있음)
 function openSpecialDutyPicker(staffId,ds){
   if(!isAdmin)return;
-  closeCellPop(); closeSpecialDutyPicker();
+  closeCellPop();
+  closeSpecialDutyPicker(true);
   _specialDutyTarget=staffId?{staffId,ds,draft:!!_draftCellMode}:null;
   const modal=document.createElement('div');
   modal.id='special-duty-modal'; modal.className='special-duty-overlay';
   modal.innerHTML=`<section class="special-duty-panel" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="special-duty-title">
-    <div class="modal-header"><div class="mh-title" id="special-duty-title">특수 근무 선택</div><button class="modal-close" aria-label="닫기" onclick="closeSpecialDutyPicker()">✕</button></div>
+    <div class="modal-header"><div class="mh-title" id="special-duty-title">특수 근무 선택</div><button type="button" class="sd-pin" title="창을 띄워 둔 채로 여러 칸에 넣기">띄워 두기</button><button class="modal-close" aria-label="닫기" onclick="closeSpecialDutyPicker()">✕</button></div>
     <div class="special-duty-body">${_sdBody()}</div></section>`;
   modal.addEventListener('click',e=>{
+    if(e.target.closest('.sd-pin')){ e.stopPropagation(); _sdFloat(modal); return; }
     const del=e.target.closest('[data-del-cat]');
     if(del){ e.stopPropagation(); _customDutyDel(del.dataset.delCat,del.dataset.delText); const body=modal.querySelector('.special-duty-body'); if(body) body.innerHTML=_sdBody(); return; }
     const add=e.target.closest('[data-add-cat]');
     if(add){ _sdAddInput(modal,add); return; }
     const b=e.target.closest('button[data-key]');
     if(b){ chooseSpecialDuty(b.dataset.key); return; }
-    if(e.target===modal) closeSpecialDutyPicker();   // 바깥 누르면 닫기
+    if(e.target===modal) closeSpecialDutyPicker();   // 바깥 누르면 닫기(띄워 둔 창은 바깥이 표라 안 닫힘)
   });
   modal.addEventListener('keydown',e=>{ if(e.key==='Escape'&&!e.target.closest('.sd-add-input')) closeSpecialDutyPicker(); });
   document.body.appendChild(modal);
-  modal.querySelector('.special-duty-panel').focus();   // 닫기 버튼에 바로 초점 테가 생기지 않게 판 자체에(Esc 는 그대로)
+  if(!staffId) _sdFloat(modal);
+  modal.querySelector('.special-duty-panel').focus({preventScroll:true});   // 닫기 버튼에 바로 초점 테가 생기지 않게 판 자체에(Esc 는 그대로)
+}
+// 모달 → 띄워 둔 창(바깥 클릭이 표로 통함, 제목 줄로 옮기기, 자리 기억)
+function _sdFloat(modal){
+  modal.classList.add('sd-float');
+  _specialDutyTarget=null;
+  modal.querySelector('.sd-pin')?.remove();
+  const p=modal.querySelector('.special-duty-panel'); p.setAttribute('aria-modal','false');
+  const body=modal.querySelector('.special-duty-body'); if(body) body.innerHTML=_sdBody();
+  document.body.classList.add('sd-painting');
+  let pos=null; try{ pos=JSON.parse(localStorage.getItem('nd_sd_pos')||'null'); }catch(e){}
+  const place=(x,y)=>{ const w=p.offsetWidth, h=p.offsetHeight; x=Math.max(8,Math.min(innerWidth-w-8,x)); y=Math.max(8,Math.min(innerHeight-Math.min(h,120),y)); p.style.left=x+'px'; p.style.top=y+'px'; return {x,y}; };
+  place(pos&&Number.isFinite(pos.x)?pos.x:innerWidth-p.offsetWidth-24, pos&&Number.isFinite(pos.y)?pos.y:88);
+  const onRs=()=>{ const r=p.getBoundingClientRect(); place(r.left,r.top); };   // 창 크기가 바뀌면 화면 안으로(작은 화면·다른 모니터)
+  addEventListener('resize',onRs); modal._offRs=()=>removeEventListener('resize',onRs);
+  const head=p.querySelector('.modal-header');
+  head.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.target.closest('button')) return;
+    const r=p.getBoundingClientRect(), dx=e.clientX-r.left, dy=e.clientY-r.top; let last=null;
+    head.setPointerCapture?.(e.pointerId);
+    const mv=ev=>{ last=place(ev.clientX-dx, ev.clientY-dy); };
+    const up=()=>{ head.removeEventListener('pointermove',mv); head.removeEventListener('pointerup',up); head.removeEventListener('pointercancel',up); if(last){ try{ localStorage.setItem('nd_sd_pos',JSON.stringify(last)); }catch(e){} } };
+    head.addEventListener('pointermove',mv); head.addEventListener('pointerup',up); head.addEventListener('pointercancel',up);
+    e.preventDefault();
+  });
+}
+// 띄워 둔 창: 고른 근무 표시만 다시
+function _sdRefresh(){ const body=document.querySelector('#special-duty-modal .special-duty-body'); if(body) body.innerHTML=_sdBody(); }
+// 한 칸에 특수 근무 넣기(칸을 골라 연 창 · 띄워 둔 창 + 근무표 탭 칸 누름 공용)
+function _sdApplyCell(key,staffId,ds,draft){
+  const duty=_dutyFromKey(key); if(!duty) return false;
+  const staff=staffById(staffId);
+  if(!staff||!isContractActive(staff,ds)||isDispatched(staff,ds)){toast('계약 외 기간 또는 파견 기간에는 지정할 수 없습니다.','error');return false;}
+  if(draft)_pushWsHistory();
+  const entry=draft?_ensureDraftEntry(ds):(data.schedule[ds] ||= {vw:{workers:[],desk:null},cg:{workers:[],desk8:null,desk5:null}});
+  const leaves=draft?(data.draft.newLeaves ||= {}):(data.leaves ||= {});
+  _assignSpecialDuty(entry,staffId,ds,duty.key,leaves);
+  saveData(data);if(draft)renderWorkshopTable();else{renderTable();renderHome();}
+  toast((duty.label||duty.text)+' 적용됨','success');
+  return true;
 }
 // '+ 직접 추가' → 그 자리에 이름 칸. Enter = 목록에 넣고(칸을 골라 연 팝업이면 그 칸에 바로 넣음), Esc = 취소
 function _sdAddInput(modal,btn){
@@ -226,6 +295,7 @@ function _sdAddInput(modal,btn){
   const fin=ok=>{ if(done) return; done=true; const v=inp.value.trim();
     const key=ok&&v?_customDutyAdd(cat,v):null;
     if(key&&_specialDutyTarget){ chooseSpecialDuty(key); return; }
+    if(key&&_sdFloatOn()){ if(_sdPickKey()!==key) chooseSpecialDuty(key); else _sdRefresh(); toast(`'${v}' 추가 — 칸을 누르면 들어가요`,'success'); return; }   // 띄워 둔 창: 만든 걸 바로 '넣는 중'으로
     const body=modal.querySelector('.special-duty-body'); if(body) body.innerHTML=_sdBody();
     if(key) toast(`'${v}' 추가했어요 — 눌러서 넣으세요`,'success'); };
   inp.addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); fin(true); } else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); fin(false); } });
@@ -249,6 +319,7 @@ function _sdAddCombo(modal,btn){
     const parts=[bs.value,ps.value], v=inp.value.trim()||(COMBO_BASE[parts[0]].short+'/'+COMBO_PLACE[parts[1]].short);
     const key=_customDutyAdd('combo',v,parts); if(!key) return;
     if(_specialDutyTarget){ chooseSpecialDuty(key); return; }
+    if(_sdFloatOn()){ if(_sdPickKey()!==key) chooseSpecialDuty(key); else _sdRefresh(); toast(`'${v}' 추가 — 칸을 누르면 들어가요`,'success'); return; }
     again(); toast(`'${v}' 추가했어요 — 눌러서 넣으세요`,'success');
   };
   box.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target===inp){ e.preventDefault(); fin(); } else if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); again(); } });
@@ -259,23 +330,16 @@ function chooseSpecialDuty(key){
   if(!isAdmin)return;
   const duty=_dutyFromKey(key); if(!duty)return;
   const target=_specialDutyTarget;
-  if(!target){
+  if(!target){   // 띄워 둔 창: 그 근무를 '넣는 중'으로(작성소 브러쉬와 같은 것) — 창은 그대로, 같은 걸 다시 누르면 그만
     const bkey='special:'+duty.key;
     WS_BRUSH_LABELS[bkey]=duty.label||duty.text;
     const btn=document.getElementById('ws-special-duty');
     if(btn){btn.dataset.brush=bkey;btn.textContent='특수 근무 ▾';btn.title='선택: '+(duty.label||duty.text);}
-    setWsBrush(bkey);closeSpecialDutyPicker();return;
+    setWsBrush(bkey); if(_sdFloatOn()) _sdRefresh(); else closeSpecialDutyPicker(true); return;
   }
   const {staffId,ds,draft}=target;
-  const staff=staffById(staffId);
-  if(!staff||!isContractActive(staff,ds)||isDispatched(staff,ds)){toast('계약 외 기간 또는 파견 기간에는 지정할 수 없습니다.','error');return;}
-  if(draft)_pushWsHistory();
-  const entry=draft?_ensureDraftEntry(ds):(data.schedule[ds] ||= {vw:{workers:[],desk:null},cg:{workers:[],desk8:null,desk5:null}});
-  const leaves=draft?(data.draft.newLeaves ||= {}):(data.leaves ||= {});
-  _assignSpecialDuty(entry,staffId,ds,duty.key,leaves);
-  closeSpecialDutyPicker();_draftCellMode=false;
-  saveData(data);if(draft)renderWorkshopTable();else{renderTable();renderHome();}
-  toast((duty.label||duty.text)+' 적용됨','success');
+  closeSpecialDutyPicker(true);_draftCellMode=false;
+  _sdApplyCell(duty.key,staffId,ds,draft);
 }
 
 function openCustomCell(staffId, dateStr) {
@@ -376,6 +440,7 @@ function setCell(staffId, dateStr, type) {
   entry.sports=(entry.sports||[]).filter(id=>id!==staffId);
   entry.xr=(entry.xr||[]).filter(id=>id!==staffId);
   if (entry.danjik===staffId) entry.danjik=null;
+  if (entry.danjik2===staffId) entry.danjik2=null;
   if (entry.morningDesk===staffId) entry.morningDesk=null;
   entry.jogeunEdu=(entry.jogeunEdu||[]).filter(id=>id!==staffId);
   if (data.leaves[staffId]) data.leaves[staffId]=data.leaves[staffId].filter(d=>d!==dateStr);

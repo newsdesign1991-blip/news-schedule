@@ -125,6 +125,18 @@ html:not(.nd-app) #nav-workshop, html:not(.nd-app) .snav-btn[data-view="workshop
 .special-duty-grid .sd-add-row button { flex:1; min-height:36px; border-radius:10px; font-size:13px; }
 .special-duty-grid .sd-add-row .sd-add-no { --sd-bg:var(--surface); --sd-fg:var(--muted); }
 .special-duty-grid .sd-add-row .sd-add-ok { --sd-bg:var(--accent); --sd-fg:#fff; }
+/* 특수 근무 창 띄워 두기(11-29) — 바깥(근무표)은 그대로 눌림, 제목 줄을 잡고 옮김, 고른 근무 = 파란 테 */
+.special-duty-overlay.sd-float { background:transparent; pointer-events:none; display:block; padding:0; animation:none; }
+.special-duty-overlay.sd-float .special-duty-panel { pointer-events:auto; position:fixed; width:min(400px,calc(100vw - 16px)); max-height:min(80vh,780px); box-shadow:0 22px 56px -18px rgba(15,23,42,.5),0 0 0 1px rgba(15,23,42,.06); }
+.special-duty-overlay.sd-float .modal-header { cursor:move; user-select:none; touch-action:none; padding:14px 16px 12px; }
+.special-duty-overlay.sd-float .special-duty-body { padding:10px 16px 16px; }
+.special-duty-overlay.sd-float .special-duty-grid { gap:6px; }
+.special-duty-overlay.sd-float .special-duty-grid button { min-height:40px; font-size:13px; border-radius:12px; }
+.special-duty-panel .sd-pin { margin-left:auto; height:32px; padding:0 12px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; font-size:12.5px; font-weight:800; cursor:pointer; white-space:nowrap; }
+.special-duty-panel .sd-pin:hover { border-color:var(--accent); color:var(--accent); }
+.special-duty-grid button.sd-on { outline:3px solid var(--accent); outline-offset:2px; box-shadow:0 0 0 6px rgba(49,130,246,.16); }
+.special-duty-body .sd-now { margin:0 0 8px; padding:8px 10px; border-radius:12px; background:rgba(49,130,246,.08); color:var(--text); }
+body.sd-painting #excel-tbody td[data-sid], body.sd-painting #ws-tbody td { cursor:copy; }
 /* 작성소 초안 탭(11-09) — 크롬 탭처럼 위가 둥근 칸, 고른 탭은 밝게 떠 보임 */
 .ws-tabs { display:flex; align-items:flex-end; gap:2px; padding:4px 2px 0; margin-bottom:8px; box-shadow:inset 0 -1px 0 var(--border); overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; }   /* 밑줄은 안쪽 그림자 — 고른 탭(내용)이 덮어 크롬 탭처럼 이어짐, 넘침 스크롤바 없음 */
 .ws-tabs:empty { display:none; }

@@ -164,15 +164,15 @@ function renderHome() {
   const entry = data.schedule[hDs];
   const s = data.settings;
   const _hDx=getDanjikExitStaff(hDs);
-  const _hCgEx=new Set([entry?.danjik,_hDx].filter(Boolean));
+  const _hCgEx=new Set([entry?.danjik,entry?.danjik2,_hDx,getDanjik2After(hDs,1)].filter(Boolean));   // 당직2(배우는 사람)·그다음 날 퇴근도 인원 밖(11-29)
   const _hJIds=new Set(getStaff('조근',hDs).map(x=>x.id));
   const _hSpEx=new Set([entry?.satMorning,entry?.morningDesk].filter(Boolean));
   const _hLv=new Set((data.newLeaves?.[hDs])||[]);
-  const _hEx=id=>_isVw2(entry,id)||_hCgEx.has(id)||_hJIds.has(id)||_hSpEx.has(id)||_hLv.has(id)||isProbation(staffById(id),hDs);
+  const _hEx=id=>_isVw2(entry,id)||_hCgEx.has(id)||_hJIds.has(id)||_hSpEx.has(id)||_hLv.has(id);   // 수습도 인원에 셈(11-29 사용자: 엑셀·근무표처럼 — 수습은 주말·휴일 근무만 안 짬)
   const _hCgW=new Set(entry?.cg?.workers||[]);
   const _hVwS=new Set((entry?.vw?.workers||[]).filter(id=>!_hEx(id)&&!(_hCgW.has(id)&&(deptOn(staffById(id),hDs)||'').toLowerCase()==='vw')));
   const _hIlVw=(entry?.ilgeun?(deptOn(staffById(entry.ilgeun),hDs)||'').toUpperCase():'')==='VW';
-  const _hIlOk=entry?.ilgeun&&!_hLv.has(entry.ilgeun)&&!_hSpEx.has(entry.ilgeun);
+  const _hIlOk=entry?.ilgeun&&!_hLv.has(entry.ilgeun)&&!_hSpEx.has(entry.ilgeun)&&!_ilHolOut(hDs);   // 평일 틀 공휴일 일근 = 근무표 탭과 같은 규칙(11-29 점검: 홈만 셌음)
   const _h8=[entry?.weekend8jin,entry?.weekday8jin,entry?.weekend8jin2,entry?.weekday8jin2].filter(id=>id&&!_hSpEx.has(id)&&!_hLv.has(id));
   const _isVwDept=id=>(deptOn(staffById(id),hDs)||'').toLowerCase()==='vw';
   // 토·일·공휴일엔 PROJECT 근무도 CG 인원(11-28 사용자 — 근무표 탭 _pjAdd 와 같게, 엑셀 합계도 그날만 PJ 열까지 셈). 평일 PJ 는 프로젝트 근무라 인원 밖
@@ -356,7 +356,7 @@ function renderHome() {
     });
   }
   // 오늘의 당직자 / 오늘의 8진
-  const _dutyName = entry?.danjik ? (staffById(entry.danjik)?.name || '') : '';
+  const _dutyName = [entry?.danjik, entry?.danjik2].filter(Boolean).map(id => staffById(id)?.name || '').filter(Boolean).join(' · ');   // 당직1 · 당직2(배우는 사람, 11-29)
   const _duty8Id = entry ? (nd8jinIds(entry).j1[0] || null) : null;   // 8진 칸 + 비고 '이름 8진'(11-17)
   const _duty8Name = _duty8Id ? (staffById(_duty8Id)?.name || '') : '';
   // 오늘의 뉴오(뉴스 진행): 1명이면 1행, 2명이면 각각 1행씩
@@ -485,11 +485,11 @@ function renderHome() {
     let wVw='-', wCg='-';
     if (e2) {
       const _wDxExit=getDanjikExitStaff(ds);
-      const _wCgExcl=new Set([e2.danjik,_wDxExit].filter(Boolean));
+      const _wCgExcl=new Set([e2.danjik,e2.danjik2,_wDxExit,getDanjik2After(ds,1)].filter(Boolean));
       const _wJIds=new Set(getStaff('조근',ds).map(x=>x.id));
       const _wSpExcl=new Set([e2.satMorning,e2.morningDesk].filter(Boolean));
       const _wLv=new Set((data.newLeaves?.[ds])||[]);
-      const _wExcl=id=>_isVw2(e2,id)||_wCgExcl.has(id)||_wJIds.has(id)||_wSpExcl.has(id)||_wLv.has(id);
+      const _wExcl=id=>_isVw2(e2,id)||_wCgExcl.has(id)||_wJIds.has(id)||_wSpExcl.has(id)||_wLv.has(id);   // 위 '부서 근무 현황'(_hEx)과 같게
       const _wCgWorkers=new Set(e2.cg?.workers||[]);
       const _wVwSet=new Set((e2.vw?.workers||[]).filter(id=>!_wExcl(id)&&!(_wCgWorkers.has(id)&&(deptOn(staffById(id),ds)||'').toLowerCase()==='vw')));
       const _w8Ids=[e2.weekend8jin,e2.weekday8jin,e2.weekend8jin2,e2.weekday8jin2].filter(id=>id&&!_wSpExcl.has(id)&&!_wLv.has(id));
@@ -502,7 +502,7 @@ function renderHome() {
       const _wNoCgAdd=_wNoIds.filter(id=>{if(_wVwSet.has(id)||_wCgWorkers.has(id))return false;const dd=(deptOn(staffById(id),ds)||'').toLowerCase();return dd==='cg'||dd==='xr'||_wPjOff(id);}).length;
       const _wPjAdd=_wOff?(e2.project||[]).filter(id=>!_wExcl(id)&&!_wVwSet.has(id)&&!_wCgWorkers.has(id)).length:0;
       const _wIlVw=(e2.ilgeun?(deptOn(staffById(e2.ilgeun),ds)||'').toUpperCase():'')==='VW';
-      const _wIlOk=e2.ilgeun&&!_wLv.has(e2.ilgeun)&&!_wSpExcl.has(e2.ilgeun);
+      const _wIlOk=e2.ilgeun&&!_wLv.has(e2.ilgeun)&&!_wSpExcl.has(e2.ilgeun)&&!_ilHolOut(ds);
       wVw=_wVwSet.size+(_wIlVw&&!_wCgWorkers.has(e2.ilgeun)&&_wIlOk?1:0)+_w8VwAdd+_wNoVwAdd;
       wCg=(e2.cg?.workers||[]).filter(id=>!_wExcl(id)&&!_wVwSet.has(id)).length+(e2.xr||[]).filter(id=>!_wExcl(id)).length+(!_wIlVw&&_wIlOk&&!_wVwSet.has(e2.ilgeun)?1:0)+_w8CgAdd+_wNoCgAdd+_wPjAdd;
     }

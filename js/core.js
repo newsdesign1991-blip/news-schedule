@@ -350,6 +350,19 @@ function getDanjikOffStaff(dateStr, extraSched) {
   const prev2 = addDays(dateStr, -2);
   return extraSched?.[prev2]?.danjik || data.schedule[prev2]?.danjik || null;
 }
+// 당직2 = 당직을 배우는 사람(11-29 사용자: 엑셀 12월 초판 당직1 손승필 + 당직2 양기태). entry.danjik2 — 당직1과 같이 서고 다음 날 퇴근·그다음 날 비번,
+//  인원엔 안 셈(당직처럼), 당직 순번(생성기)엔 안 들어감. back=1 → 오늘 퇴근하는 당직2, back=2 → 오늘 비번인 당직2(엑셀 칸이 다른 근무면 null)
+function getDanjik2After(dateStr, back, extraSched) {
+  const pd = addDays(dateStr, -back), id = extraSched?.[pd]?.danjik2 || data.schedule[pd]?.danjik2 || null;
+  if (!id) return null;
+  const cur = extraSched?.[dateStr] || data.schedule[dateStr];
+  if (cur?.importedCells && typeof _importCellDisplay === 'function') {
+    const leaves = extraSched ? data.draft?.newLeaves?.[dateStr] : data.newLeaves?.[dateStr];
+    const d = _importCellDisplay(cur, id, leaves);
+    if (d) return (back === 1 ? /^(퇴근|당직퇴근)$/ : /^(비번|당직비번)?$/).test(d.text || '') ? id : null;
+  }
+  return id;
+}
 
 function isOnLeave(staffId, dateStr) {
   return (data.leaves[staffId] || []).includes(dateStr) ||
@@ -376,7 +389,7 @@ function isDispatched(s, dateStr) {
   if (s.dispatchEnd   && dateStr > s.dispatchEnd)   return false;
   return true;
 }
-// 수습기간: probationStart~End 사이면 true (주말/휴일 근무·인원 카운트 제외)
+// 수습기간: probationStart~End 사이면 true (근무 생성에서 주말/휴일 근무 제외. 인원은 엑셀처럼 셈 — 11-29 사용자, 홈도 근무표와 같게)
 function isProbation(s, dateStr) {
   if (!s) return false;
   if (!s.probationStart && !s.probationEnd) return false;
@@ -400,6 +413,9 @@ function isWeekdayForm(dateStr) {
   if (news === 'weekend') return false;
   return !/설|추석/.test(String(hn));
 }
+// 평일 틀 공휴일의 일근을 인원 밖으로 빼는지 — 근무표·작성소·홈·생성기·엑셀 가져오기가 모두 이걸로(MODULES.md 규칙 7)
+// 11-29 사용자: 셈(false) — 12월 초판 엑셀 12/25·1/1 합계가 일근을 셈(3·5·7·8월도). 10-10엔 10월 최종 10/5·10/9(일근 안 셈)에 맞춰 뺐음 → 그 두 날만 엑셀보다 1명 많게 보임
+function _ilHolOut(ds) { return false; }
 
 // ===== STATE =====
 let currentView = 'home';

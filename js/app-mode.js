@@ -217,8 +217,8 @@ const WT_DJ={ kind:'dj', label:'당직', start:'21:00', end:'10:00', content:'�
 function _wtRegular(sid, ds){
   if(typeof isOnLeave==='function'&&isOnLeave(sid,ds)) return false;
   const e=(data.schedule||{})[ds]; if(!e) return false;
-  if(e.danjik===sid||e.morningDesk===sid||e.satMorning===sid||e.ilgeun===sid||e.newsOh===sid||e.newsOh2===sid) return false;
-  if(typeof getDanjikExitStaff==='function'&&getDanjikExitStaff(ds)===sid) return false;
+  if(e.danjik===sid||e.danjik2===sid||e.morningDesk===sid||e.satMorning===sid||e.ilgeun===sid||e.newsOh===sid||e.newsOh2===sid) return false;
+  if(typeof getDanjikExitStaff==='function'&&(getDanjikExitStaff(ds)===sid||getDanjik2After(ds,1)===sid)) return false;
   if(e.jogeunSubs&&Object.values(e.jogeunSubs).includes(sid)) return false;
   if((e.jogeunExtra||[]).includes(sid)) return false;
   const me=staffById(sid); if(me&&String(deptOn(me,ds)||'')==='조근'&&isWeekdayForm(ds)&&!(e.restWorkers||[]).includes(sid)) return false;
@@ -227,8 +227,8 @@ function _wtRegular(sid, ds){
 }
 // 그 칩 날짜의 근무 → { ...WT_REG|WT_DJ, base:근무일자 } | null
 function _wtShift(sid, ds){
-  if(((data.schedule||{})[ds]||{}).danjik===sid) return { ...WT_DJ, base:ds };
-  if(typeof getDanjikExitStaff==='function'&&getDanjikExitStaff(ds)===sid) return { ...WT_DJ, base:addDays(ds,-1) };   // 당직 다음날(퇴근) 칩 → 전날이 근무일자
+  { const _e=(data.schedule||{})[ds]||{}; if(_e.danjik===sid||_e.danjik2===sid) return { ...WT_DJ, base:ds }; }   // 당직2(배우는 사람, 11-29)도 당직 시간
+  if(typeof getDanjikExitStaff==='function'&&(getDanjikExitStaff(ds)===sid||getDanjik2After(ds,1)===sid)) return { ...WT_DJ, base:addDays(ds,-1) };   // 당직 다음날(퇴근) 칩 → 전날이 근무일자
   return _wtRegular(sid,ds)?{ ...WT_REG, base:ds }:null;
 }
 // 휴일에 일한 시간 { same:근무일자 몫, next:자정 넘은 다음날 몫 } (휴게 빼지 않은 시각 차)
