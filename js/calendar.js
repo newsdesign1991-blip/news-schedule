@@ -353,6 +353,7 @@ function _calRolesShort(entry, sid, ds){   // ds 있으면 조근 부서 기본 
   if(entry.newsOh===sid) add('뉴오',C.p);
   if(entry.newsOh2===sid) add('뉴오2',C.p);
   if(entry.weekend8jin===sid||entry.weekday8jin===sid||ndNote8jin(entry).j1.includes(sid)) add('8진',C.p);   // 비고 '이름 8진'도(11-17)
+  else if(entry.weekend8jin2===sid||entry.weekday8jin2===sid||ndNote8jin(entry).j2.includes(sid)) add('8진2',C.p);   // 두 번째 8진(11-29)
   if(entry.satMorning===sid) add('조근',C.y);
   if(entry.jogeunSubs&&Object.values(entry.jogeunSubs).includes(sid)) add('조근',C.p);
   else { const me=staffById(sid); if(me?.dept==='조근'&&(!ds||isWeekdayForm(ds))&&!(entry.jogeunSubs&&Object.keys(entry.jogeunSubs).includes(sid))) add('조근',C.p); }

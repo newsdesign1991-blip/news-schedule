@@ -17,6 +17,7 @@ function _getPersonRoles(entry, sid, ds) {   // ds 있으면 조근 부서 기�
   if (entry.weekend8jin===sid) roles.push({label:'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
   if (entry.weekday8jin===sid) roles.push({label:'평일 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
   if (entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&ndNote8jin(entry).j1.includes(sid)) roles.push({label:isWeekdayForm(ds)?'평일 8진':'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 비고 '이름 8진'(11-17)
+  if (entry.weekend8jin2===sid||entry.weekday8jin2===sid||(entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&!ndNote8jin(entry).j1.includes(sid)&&ndNote8jin(entry).j2.includes(sid))) roles.push({label:'8진2',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 두 번째 8진(엑셀 8진2·8진/CG 가 남의 8진 날, 11-29)
   if (entry.morningDesk===sid) roles.push({label:'오데',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
   if (entry.satMorning===sid) roles.push({label:'토요 조근',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
   if (entry.ilgeun===sid) roles.push({label:'일근',bg:'#d1fae5',color:'#45847a',border:'#6ee7b7'});
@@ -257,6 +258,7 @@ function renderMySchedule() {
     if (entry.weekend8jin===sid) roles.push({label:'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
     if (entry.weekday8jin===sid) roles.push({label:'평일 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
     if (entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&ndNote8jin(entry).j1.includes(sid)) roles.push({label:isWeekdayForm(ds)?'평일 8진':'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 비고 '이름 8진'(11-17)
+    if (entry.weekend8jin2===sid||entry.weekday8jin2===sid||(entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&!ndNote8jin(entry).j1.includes(sid)&&ndNote8jin(entry).j2.includes(sid))) roles.push({label:'8진2',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 두 번째 8진(엑셀 8진2·8진/CG 가 남의 8진 날, 11-29)
     if (entry.morningDesk===sid) roles.push({label:'오데',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
     if (entry.satMorning===sid) roles.push({label:'토요 조근',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
     if (entry.ilgeun===sid) roles.push({label:'일근',bg:'#d1fae5',color:'#45847a',border:'#6ee7b7'});
