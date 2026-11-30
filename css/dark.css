@@ -1126,7 +1126,7 @@ body.cga-dragging .cga-card { outline:2px dashed rgba(49,130,246,.35); outline-o
 .tpv-swc { display: inline-block; overflow: hidden; background: conic-gradient(#ef4444, #f59e0b, #eab308, #22c55e, #06b6d4, #3b82f6, #8b5cf6, #ec4899, #ef4444); }
 .tpv-swc.on { background: var(--c, #ea580c); }
 .cpv-f .tpv-sw input[type="color"] { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; }
-.tpv-myopt.off { opacity: .4; pointer-events: none; }
+.tpv-myopt.off, #tpv-keep-f.off { opacity: .4; pointer-events: none; }
 /* '내 근무' 묶음은 다른 설정과 다른 무리로 보이게 연한 바탕(11-30 사용자) */
 .tpv-mybox { display: flex; flex-direction: column; gap: 16px; margin-top: 4px; padding: 14px 14px 16px; border-radius: 18px; background: #fff6ef; border: 1px solid #fde2cf; }
 .tpv-mybox .cpv-sec { margin: 0 0 -6px; padding-top: 0; border-top: 0; }

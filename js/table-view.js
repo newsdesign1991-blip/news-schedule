@@ -272,7 +272,7 @@ function _tblMarkCol(t, sid) {
   return true;
 }
 // 날짜·요일 칸(맨 왼쪽 두 열)을 sid 열 바로 왼쪽으로(11-30 저녁 사용자: 오른쪽 → 왼쪽) — 인쇄 복제본에만. 부서 묶음 머리는 그 사람 앞에서 둘로 나눔(칸 적은 쪽은 짧은 이름)
-function _tblMoveDate(t, sid) {
+function _tblMoveDate(t, sid, keep) {   // keep = 맨 왼쪽 날짜 칸은 그대로 두고 그 사람 앞에 하나 더(복사본 .pr-date2, 11-30 사용자 '날짜 요일 2개')
   const th = sid && [...t.querySelectorAll('thead th.name-th')].find(x => x.dataset.sid === sid); if (!th || !t.tHead) return false;
   const map = _tblGridMap(t), mc = map.get(th), r0 = t.tHead.rows[0];
   const dth = r0 && r0.querySelector('th.date-th'), wth = r0 && r0.querySelector('th.dow-th');
@@ -291,10 +291,12 @@ function _tblMoveDate(t, sid) {
     g.colSpan = a; g2.colSpan = b; g.textContent = a >= b ? full : short; g2.textContent = a >= b ? short : full;
     g.classList.add('pr-split'); g2.classList.add('pr-split'); g.after(g2);
   }
-  if (a > 0) g.after(dth, wth); else g.before(dth, wth);
-  rows.forEach(([d0, d1, at]) => at.before(d0, d1));
+  const mv = x => { if (!keep) return x; const c = x.cloneNode(true); c.classList.add('pr-date2'); return c; };
+  const dh = mv(dth), wh = mv(wth);
+  if (a > 0) g.after(dh, wh); else g.before(dh, wh);
+  rows.forEach(([d0, d1, at]) => at.before(mv(d0), mv(d1)));
   const cols = t.querySelector('colgroup') ? [...t.querySelector('colgroup').children] : [];
-  if (cols.length > mc) cols[mc].before(cols[0], cols[1]);
+  if (cols.length > mc) cols[mc].before(keep ? cols[0].cloneNode(true) : cols[0], keep ? cols[1].cloneNode(true) : cols[1]);
   return true;
 }
 // 근무표 화면: 내 근무 강조 켬/끔(이 기기에 기억)
@@ -318,7 +320,7 @@ function tblToggleMyHl() {
 function _tblPrintVariant(tc, o) {
   const t = tc.cloneNode(true);
   t.querySelectorAll('.my-col').forEach(c => c.classList.remove('my-col', 'my-col-top', 'my-col-bot'));
-  if (o.dateAt) _tblMoveDate(t, o.dateAt);   // 날짜 칸을 그 사람 앞으로(이름 왼쪽·끌어서 고른 자리)
+  if (o.dateAt) _tblMoveDate(t, o.dateAt, !!o.dateKeep);   // 날짜 칸을 그 사람 앞으로(이름 왼쪽·끌어서 고른 자리), dateKeep 이면 맨 왼쪽에도 남김
   const hl = !!(o.who && o.hl) && _tblMarkCol(t, o.who);
   _tblPrintBlocks(t);
   if (hl) {   // 내 열 양옆에 붙은 검은 세로선(묶음 경계)은 뺌 — 외곽선과 나란히 붙어 두 줄로 지저분해 보였음(11-30 사용자). 외곽선이 경계 노릇
@@ -401,7 +403,7 @@ async function printSchedule() {
   // 내 근무(11-30): 사람(기본 = 로그인한 나) · 외곽선 강조 · 날짜 칸(맨 왼쪽 / 그 사람 이름 바로 왼쪽)
   const people = [...tc.querySelectorAll('thead th.name-th')].map(th => ({ id: th.dataset.sid, name: th.textContent.trim() })).filter(p => p.id);
   const me = _tblMyId(), escH = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  let W = 0;   // 표 폭 — 인쇄 문서 안에서 한 번 잼(_tblFitWidth)
+  let W = 0, Wk = '';   // 표 폭 — 인쇄 문서 안에서 잼(_tblFitWidth). 날짜 칸이 둘이 되면 칸 수가 달라 다시 잼(Wk)
   const el = document.createElement('div'); el.id = 'tbl-pv'; el.className = 'cpv-pop';
   el.innerHTML = `<div class="cpv-card" role="dialog" aria-modal="true" aria-label="근무표 인쇄">
     <div class="tpv-stage"><div class="cpv-sheetwrap" id="tpv-wrap"><div class="cpv-pagelist" id="tpv-sheets"></div><iframe id="tpv-measure" class="cpv-hidden" title="인쇄용" sandbox="allow-same-origin" aria-hidden="true" tabindex="-1"></iframe></div>
@@ -421,6 +423,7 @@ async function printSchedule() {
         <div class="cpv-f tpv-myopt"><span>선 두께</span><div class="cpv-seg tpv-seg4" id="tpv-lw">${_TBL_MY_LW.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join('')}</div></div>
         <div class="cpv-f tpv-myopt"><span>선 색 <small id="tpv-mono-note"></small></span><div class="tpv-sw" id="tpv-sw">${_TBL_MY_SW.map(([c, l]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${l}" title="${l}"></button>`).join('')}<label class="tpv-swc" title="직접 고르기"><input type="color" id="tpv-cc" aria-label="선 색 직접 고르기"></label></div></div>
         <div class="cpv-f"><span>날짜 칸 <small id="tpv-dnote"></small></span><div class="cpv-seg" id="tpv-date"><button type="button" data-v="left">맨 왼쪽</button><button type="button" data-v="me">이름 왼쪽</button></div></div>
+        <div class="cpv-f" id="tpv-keep-f"><span>맨 왼쪽 날짜 칸 <small>날짜 칸을 옮겼을 때</small></span><div class="cpv-seg" id="tpv-keep"><button type="button" data-v="1">그대로 두기</button><button type="button" data-v="0">빼기</button></div></div>
         </div>
         <p class="cpv-note">표를 글자 그대로 고른 용지 한 장에 맞춰 찍어요(그림으로 저장해 찍는 것보다 선명해요). 고른 프린터·설정은 다음에도 그대로예요.</p>
       </div>
@@ -432,11 +435,11 @@ async function printSchedule() {
   const st = { land: pref.landscape !== false, color: pref.color !== false, a3: pref.paper === 'A3',
     who: me && people.some(p => p.id === me) ? me : '', hl: pref.myhl !== false,
     myc: /^#[0-9a-f]{6}$/i.test(pref.myc || '') ? pref.myc : _TBL_MY_INK, mw: _TBL_MY_LW.some(([v]) => v === pref.mw) ? pref.mw : 3,
-    dateMode: ['me', 'custom'].includes(pref.datePos) ? pref.datePos : 'left', dateSid: pref.dateSid || '' };   // 날짜 칸: left 맨 왼쪽 / me 고른 사람 앞 / custom 끌어 놓은 사람 앞
+    dateMode: ['me', 'custom'].includes(pref.datePos) ? pref.datePos : 'left', dateSid: pref.dateSid || '', dateKeep: pref.dateKeep === true };   // 날짜 칸: left 맨 왼쪽 / me 고른 사람 앞 / custom 끌어 놓은 사람 앞
   const paper = () => (st.a3 ? 'A3' : 'A4');
   const myc = () => (st.color ? st.myc : '#000');   // 흑백이면 외곽선도 검정(회색으로 흐려지지 않게)
   const dateAt = () => st.dateMode === 'me' ? st.who : st.dateMode === 'custom' && people.some(p => p.id === st.dateSid) ? st.dateSid : '';
-  const variant = () => ({ ...base, table: _tblPrintVariant(tc, { who: st.who, hl: st.hl, dateAt: dateAt() }), myc: myc(), myw: st.mw });
+  const variant = () => ({ ...base, table: _tblPrintVariant(tc, { who: st.who, hl: st.hl, dateAt: dateAt(), dateKeep: st.dateKeep }), myc: myc(), myw: st.mw });
   const myVars = h => h.replace(/:root\{--pr-my:[^}]*\}/, ':root{--pr-my:' + myc() + '}').replace(/:root\{--pr-mw:[^}]*\}/, ':root{--pr-mw:' + st.mw + 'px}');   // 선 색·두께는 칸 크기와 상관없어 다시 재지 않고 값만
   $('#tpv-who').value = st.who;
   let html = '', gen = 0, frame = null, sheet = null, inked = Promise.resolve();
@@ -504,6 +507,8 @@ async function printSchedule() {
     const dsel = dn ? '' : (st.dateMode === 'me' && st.who) ? 'me' : 'left';
     $('#tpv-date').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.v === dsel)); b.disabled = b.dataset.v === 'me' && !st.who; });
     $('#tpv-dnote').textContent = dn ? '· ' + dn + ' 앞(끌어 놓음)' : '';
+    $('#tpv-keep').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === '1') === st.dateKeep)); b.disabled = !da; });
+    $('#tpv-keep-f').classList.toggle('off', !da);
     $('#tpv-size').textContent = paper() + ' 1장';
     $('#tpv-st').textContent = st.a3 && !a3ok ? 'A3로 바로 인쇄는 근무표 앱 1.5.3부터 돼요. 앱을 업데이트해 주세요.' : '';
     if (frame) { frame.classList.toggle('mono', !st.color); try { const r = frame.contentDocument.documentElement.style; r.setProperty('--pr-my', myc()); r.setProperty('--pr-mw', st.mw + 'px'); } catch (e) {} }
@@ -511,6 +516,7 @@ async function printSchedule() {
   const build = async () => {
     const my = ++gen, go = $('.cpv-go'); go.disabled = true;
     await inked; if (my !== gen) return;
+    const wk = st.dateKeep && dateAt() ? '2' : '1'; if (wk !== Wk) { W = 0; Wk = wk; }
     const { pw, ph, m, aw, ah } = dims(), vb = variant();
     let rh = 0, r = await measureBox(_tblPrintHtml({ ...vb, W, K: 1, rh: 0, land: st.land, paper: paper() }), aw);
     if (my !== gen) return;
@@ -537,6 +543,7 @@ async function printSchedule() {
   // 내 근무: 강조는 칸 크기가 안 바뀌지만 다시 그림(같은 길), 날짜 칸 옮기기는 열 순서가 바뀜
   $('#tpv-who').addEventListener('change', e => { st.who = e.target.value; paint(); build(); });
   $('#tpv-hl').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const v = b.dataset.v === '1'; if (v === st.hl) return; st.hl = v; paint(); build(); });
+  $('#tpv-keep').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const v = b.dataset.v === '1'; if (v === st.dateKeep) return; st.dateKeep = v; paint(); build(); });
   $('#tpv-date').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const prev = dateAt(); st.dateMode = b.dataset.v; paint(); if (dateAt() !== prev) build(); });
   $('#tpv-lw').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; st.mw = Number(b.dataset.v); paint(); });   // 두께·색은 다시 재지 않음(외곽선은 칸 크기와 상관없음)
   $('#tpv-sw').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b) return; st.myc = b.dataset.c; paint(); });
@@ -552,13 +559,14 @@ async function printSchedule() {
     const geo = () => { try {
       const d = frame && frame.contentDocument, tb = d && d.getElementById('excel-table'); if (!tb || !tb.tHead) return null;
       const fr = frame.getBoundingClientRect(), s = fr.width / (frame.offsetWidth || 1), m = r => ({ l: fr.left + r.left * s, r: fr.left + r.right * s, t: fr.top + r.top * s, b: fr.top + r.bottom * s });
-      const dc = [...tb.tHead.querySelectorAll('th.date-th, th.dow-th')].map(x => m(x.getBoundingClientRect())); if (dc.length < 2) return null;
-      const T = m(tb.getBoundingClientRect()), D = { l: Math.min(dc[0].l, dc[1].l), r: Math.max(dc[0].r, dc[1].r) };
+      const B = [...tb.tHead.querySelectorAll('th.date-th')].map(dt => { const a = m(dt.getBoundingClientRect()), w = dt.nextElementSibling, b = w ? m(w.getBoundingClientRect()) : a; return { l: Math.min(a.l, b.l), r: Math.max(a.r, b.r), copy: dt.classList.contains('pr-date2') }; });
+      if (!B.length) return null;
+      const T = m(tb.getBoundingClientRect()), D = B.find(x => x.copy) || B[0];   // 옮겨지는 날짜 칸(둘이면 복사본)
       const cands = [{ sid: '', x: T.l }];   // 맨 왼쪽
       tb.tHead.querySelectorAll('th.name-th').forEach(th => { const r = m(th.getBoundingClientRect()); cands.push({ sid: th.dataset.sid, x: Math.abs(r.l - D.r) < 2 ? D.l : r.l }); });
-      return { T, D, cands };
+      return { T, D, B, cands };
     } catch (er) { return null; } };
-    const onDate = (g, e) => g && e.clientX >= g.D.l && e.clientX <= g.D.r && e.clientY >= g.T.t && e.clientY <= g.T.b;
+    const onDate = (g, e) => g && e.clientY >= g.T.t && e.clientY <= g.T.b && g.B.some(x => e.clientX >= x.l && e.clientX <= x.r);
     let drag = null, ins = null, ghost = null;
     const nearest = (g, x) => g.cands.reduce((a, c) => (Math.abs(c.x - x) < Math.abs(a.x - x) ? c : a), g.cands[0]);
     wrap.addEventListener('pointerdown', e => {
@@ -619,7 +627,7 @@ async function printSchedule() {
     if (!html) return;
     if (st.a3 && !a3ok) { paint(); return; }
     const o = { deviceName: sel.value, copies: Math.min(Math.max(Number($('#tpv-copies').value) || 1, 1), 50), landscape: st.land, color: st.color, duplex: false, pageSize: paper() };
-    try { localStorage.setItem('nd_tbl_print', JSON.stringify({ device: o.deviceName, copies: o.copies, landscape: o.landscape, color: o.color, paper: o.pageSize, myhl: st.hl, myc: st.myc, mw: st.mw, datePos: st.dateMode, dateSid: st.dateSid })); } catch (e) {}
+    try { localStorage.setItem('nd_tbl_print', JSON.stringify({ device: o.deviceName, copies: o.copies, landscape: o.landscape, color: o.color, paper: o.pageSize, myhl: st.hl, myc: st.myc, mw: st.mw, datePos: st.dateMode, dateSid: st.dateSid, dateKeep: st.dateKeep })); } catch (e) {}
     if (!canApp) { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { toast('인쇄하지 못했어요.', 'error'); } return; }
     $('#tpv-st').textContent = '';
     const out = myVars(html);   // 미리보기 뒤 색·선 색·두께만 바꿨으면 그 값으로
