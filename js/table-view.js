@@ -319,8 +319,15 @@ function _tblPrintVariant(tc, o) {
   const t = tc.cloneNode(true);
   t.querySelectorAll('.my-col').forEach(c => c.classList.remove('my-col', 'my-col-top', 'my-col-bot'));
   if (o.dateAt) _tblMoveDate(t, o.dateAt);   // 날짜 칸을 그 사람 앞으로(이름 왼쪽·끌어서 고른 자리)
-  if (o.who && o.hl) _tblMarkCol(t, o.who);
+  const hl = !!(o.who && o.hl) && _tblMarkCol(t, o.who);
   _tblPrintBlocks(t);
+  if (hl) {   // 내 열 양옆에 붙은 검은 세로선(묶음 경계)은 뺌 — 외곽선과 나란히 붙어 두 줄로 지저분해 보였음(11-30 사용자). 외곽선이 경계 노릇
+    const map = _tblGridMap(t), th = t.querySelector('thead th.my-col-top'), mc = th ? map.get(th) : -1;
+    if (mc >= 0) [...t.rows].forEach(tr => [...tr.cells].forEach(c => {
+      const s = map.get(c);
+      if ((s === mc && c.classList.contains('my-col')) || s === mc + 1) c.classList.remove('pr-vl');
+    }));
+  }
   return t.outerHTML;
 }
 // 글자색·굵기(인쇄 문서 안 밝은 화면에서 잰 색 기준 — 다크 화면에서 눌러도 같게): src = 인쇄 문서 칸들, dst = 같은 순서의 복제본 칸들
