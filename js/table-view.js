@@ -224,13 +224,19 @@ const _TBL_MY_LW = [[2, '얇게'], [3, '보통'], [5, '굵게'], [8, '아주 굵
 // · 화면 규칙 `border: 0 solid var(--border)` 는 복사(cssText)하면 선 모양·색이 빈 값으로 빠짐 → 여기서 모양·색을 다시 줌
 // · 줄마다 얇은 검은 가로선, 칸 사이 세로선 없음, 묶음 경계(_tblPrintBlocks 의 .pr-vl)만 검은 세로선, 머리 아래·합계 위·바깥 테두리 굵게, 둥근 모서리 없음
 // · 글자색·굵기는 _tblPrintInk(회색 글자 → 검정, 연한 색 → 진하게, 색 칸 위 흰 글자만 굵게)
-const _TBL_PRINT_LINES = '#excel-table th,#excel-table td{border-style:solid!important;border-color:#333!important;border-left-width:0!important;border-right-width:0!important;border-top-width:0!important;border-radius:0!important}'
-  + '#excel-table tbody td{border-bottom-width:1px!important;padding-left:3px!important;padding-right:3px!important}'
-  + '#excel-table thead th{border-bottom-width:1px!important}'
-  + '#excel-table thead tr:last-child th,#excel-table thead th[rowspan]{border-bottom-width:2px!important;border-bottom-color:#000!important}'
-  + '#excel-table .pr-vl{border-left-width:2px!important;border-left-color:#000!important}'
-  + '#excel-table tbody tr.sum-row td{border-top-width:2px!important;border-top-color:#000!important}'
-  + '.pr-box .excel-wrap{border:2px solid #000!important;border-radius:0!important}';
+// 11-30 밤: 선은 테두리(border)가 아니라 안쪽 그림자(inset box-shadow, 흐림 0 = 단색 칠)로 — 한 장 맞춤을 transform 대신 zoom 으로 바꿨는데(아래 _tblPrintHtml),
+//   zoom 은 테두리를 1화소 아래로 안 줄여 선이 두 배 두꺼워짐. 그림자 선은 zoom 을 따라 같이 줄어 예전(transform) 두께 그대로.
+//   (배경 그러데이션으로 그리면 PDF 에 그러데이션 도형이 칸마다 생겨 파일이 4배·프린터가 그림으로 바꿀 수 있어 버림)
+//   칸마다 아래선, 합계 줄 윗선, 묶음 경계(.pr-vl) 왼쪽선 — 필요한 선만(두께 0 그림자도 칸 가장자리에 흐린 실선을 남겨서 안 씀). 칸 바탕색(inline background)은 그대로
+const _TBL_PRINT_LINES = '#excel-table th,#excel-table td{border-width:0!important;border-radius:0!important;box-shadow:inset 0 -1px 0 #333!important}'
+  + '#excel-table thead tr:last-child th,#excel-table thead th[rowspan]{box-shadow:inset 0 -2px 0 #000!important}'
+  + '#excel-table .pr-vl{box-shadow:inset 2px 0 0 #000,inset 0 -1px 0 #333!important}'
+  + '#excel-table thead tr:last-child th.pr-vl,#excel-table thead th[rowspan].pr-vl{box-shadow:inset 2px 0 0 #000,inset 0 -2px 0 #000!important}'
+  + '#excel-table tbody tr.sum-row td{box-shadow:inset 0 2px 0 #000,inset 0 -1px 0 #333!important}'
+  + '#excel-table tbody tr.sum-row td.pr-vl{box-shadow:inset 2px 0 0 #000,inset 0 2px 0 #000,inset 0 -1px 0 #333!important}'
+  + '#excel-table tbody td{padding-left:3px!important;padding-right:3px!important}'
+  + '#excel-table td[style*="1000px"]{background-color:#eceef1!important}'   // 계약 밖·파견 날 회색(화면은 반투명 inset 그림자 — 종이엔 반투명을 안 씀)
+  + '.pr-box .excel-wrap{border:0!important;border-radius:0!important;padding:2px!important;box-sizing:border-box!important;background:#fff!important;box-shadow:inset 0 0 0 2px #000!important}';
 // 묶음 경계(날짜·요일 | VW | 조근 | VW합 | CG | PROJECT | SPORTS | CG합 | 당일 | 비고) — 머리 첫 줄 칸들의 시작 열(날짜·요일은 한 묶음) → 그 열 칸마다 .pr-vl
 function _tblPrintBlocks(t) {
   const hr = t.tHead && t.tHead.rows; if (!hr || !hr.length) return;
@@ -353,8 +359,9 @@ function _tblPrintInk(win, src, dst) {
     o.style.setProperty('font-weight', String(w), 'important');
   });
 }
-// 한 장 맞춤 = transform scale(11-24 저녁 — zoom 은 선 두께가 '1 화소 이상'으로 굳어 줄일수록 선만 두꺼워 보임(사용자 '좀 더 얇게'), scale 은 선도 같이 가늘어짐).
-// 바깥 .pr-fit 이 줄어든 크기(W·H × K)로 자리를 잡아 종이 한 장 안에.
+// 한 장 맞춤 = zoom(11-30 밤 — 11-24 저녁엔 transform scale 이었는데, transform 은 크롬이 표 전체를 '투명 묶음'(PDF transparency group)으로 싸서
+// 윈도 프린터가 그 묶음을 통째 그림으로 바꿔 찍음 → 글자·선이 흐려져 흰 막을 씌운 듯(사용자). zoom 은 묶음이 안 생김(printToPDF 로 확인).
+// zoom 의 '선이 1화소 아래로 안 줄어 두꺼워짐'은 선을 배경 그림으로 그려 피함(_TBL_PRINT_LINES). 종이에 반투명 색·opacity·filter 쓰지 말 것.
 function _tblPrintHtml(o) {   // o = { W(0 = 재기 전, 폭 규칙 없음), K(배율), H(K=1 높이 — 줄인 자리 크기), rh(칸 높이, 0 = 그대로), land, paper('A4'|'A3'), css, links, table(복제본 HTML), title, sub }
   // 바깥 테두리 2px ×2 = 표 폭 + 4(11-25 — 전엔 +2 라 테두리가 상자 밖으로 3px 나가 오른쪽 테두리가 잘림)
   const wCss = o.W ? `.pr-box{width:${o.W + 4}px}.pr-box .excel-wrap{box-sizing:border-box!important;width:${o.W + 4}px!important}#excel-table{width:${o.W}px!important;min-width:${o.W}px!important}` : '.pr-box{width:max-content}';
@@ -364,7 +371,7 @@ function _tblPrintHtml(o) {   // o = { W(0 = 재기 전, 폭 규칙 없음), K(�
     + `<style>${o.css}
 @page{size:${o.paper === 'A3' ? 'A3' : 'A4'} ${o.land ? 'landscape' : 'portrait'};margin:${_TBL_PAGE_MM}mm}
 html,body{margin:0!important;padding:0!important;height:auto!important;min-height:0!important;overflow:visible!important;background:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-${o.K && o.K !== 1 && o.H ? `.pr-fit{width:${Math.ceil((o.W + 4) * o.K) + 4}px;height:${Math.ceil(o.H * o.K) + 4}px;overflow:hidden}.pr-box{transform:scale(${o.K});transform-origin:0 0}` : ''}
+${o.K && o.K !== 1 ? `.pr-box{zoom:${o.K}}` : ''}
 .pr-title{display:flex;align-items:baseline;gap:10px;margin:0 0 10px 2px;color:#1e293b;font-family:"Wanted Sans Variable","Wanted Sans","Malgun Gothic",sans-serif}
 .pr-title b{font-size:20px;font-weight:800}.pr-title span{font-size:11px;color:#94a3b8}
 .pr-box .excel-wrap{width:auto;max-width:none!important;max-height:none!important;overflow:visible!important;box-shadow:none!important;border-color:#cbd5e1!important}
@@ -377,9 +384,9 @@ ${o.rh ? `#excel-table tbody td{height:${o.rh}px!important}` : ''}
 :root{--pr-dh:${o.dh || 0}px}
 #excel-table th.pr-split{overflow:hidden!important;text-overflow:ellipsis!important}
 #excel-table td.my-col,#excel-table th.my-col{position:relative!important}
-#excel-table .my-col::after{content:''!important;position:absolute!important;top:-1px!important;bottom:-1px!important;left:0!important;right:0!important;border:0 solid var(--pr-my)!important;border-left-width:var(--pr-mw)!important;border-right-width:var(--pr-mw)!important;border-radius:0!important;pointer-events:none;z-index:3!important}
-#excel-table .my-col-top::after{top:calc(-1 * var(--pr-dh))!important;border-top-width:var(--pr-mw)!important}
-#excel-table .my-col-bot::after{bottom:0!important;border-bottom-width:var(--pr-mw)!important}
+#excel-table .my-col::after{content:''!important;position:absolute!important;top:-1px!important;bottom:-1px!important;left:0!important;right:0!important;border:0!important;border-radius:0!important;pointer-events:none;z-index:3!important;background:none!important;box-shadow:inset var(--pr-mw) 0 0 var(--pr-my),inset calc(-1 * var(--pr-mw)) 0 0 var(--pr-my)!important}
+#excel-table .my-col-top::after{top:calc(-1 * var(--pr-dh))!important;box-shadow:inset var(--pr-mw) 0 0 var(--pr-my),inset calc(-1 * var(--pr-mw)) 0 0 var(--pr-my),inset 0 var(--pr-mw) 0 var(--pr-my)!important}
+#excel-table .my-col-bot::after{bottom:0!important;box-shadow:inset var(--pr-mw) 0 0 var(--pr-my),inset calc(-1 * var(--pr-mw)) 0 0 var(--pr-my),inset 0 calc(-1 * var(--pr-mw)) 0 var(--pr-my)!important}
 </style></head><body><div class="pr-fit"><div class="pr-box"><div class="pr-title"><b>${esc(o.title)}</b><span>${esc(o.sub)}</span></div><div class="excel-wrap">${o.table}</div></div></div></body></html>`;
 }
 // 인쇄 미리보기(CG배정 인쇄 창과 같은 모양 .cpv-*): 왼쪽 종이(A4·A3) 한 장 미리보기 / 오른쪽 프린터·매수·방향·색 + [인쇄].
