@@ -217,7 +217,9 @@ function _tblPrintStyles(tableEl) {
   return { css, links };
 }
 const _TBL_PAGE_MM = 8;   // 인쇄 여백(mm, 사방)
-const _TBL_MY_INK = '#ea580c';   // 인쇄 '내 근무' 외곽선(컬러). 흑백 인쇄면 검정
+const _TBL_MY_INK = '#ea580c';   // 인쇄 '내 근무' 외곽선 기본 색(컬러). 흑백 인쇄면 검정
+const _TBL_MY_SW = [['#ea580c', '주황'], ['#e11d48', '빨강'], ['#2563eb', '파랑'], ['#16a34a', '초록'], ['#7c3aed', '보라'], ['#111827', '검정']];   // 선 색 고르기(+ 직접 고르기)
+const _TBL_MY_LW = [[2, '얇게'], [3, '보통'], [5, '굵게'], [8, '아주 굵게']];   // 선 두께(인쇄 문서 px — 한 장 맞춤으로 줄어 종이엔 약 0.6배)
 // 종이 모양 = 회사 엑셀 일정표처럼(11-24 사용자: '선이 지저분·흐리멍텅 — 엑셀처럼 가로선만, 특정 구역만 세로선, 선·글자 잘 보이게').
 // · 화면 규칙 `border: 0 solid var(--border)` 는 복사(cssText)하면 선 모양·색이 빈 값으로 빠짐 → 여기서 모양·색을 다시 줌
 // · 줄마다 얇은 검은 가로선, 칸 사이 세로선 없음, 묶음 경계(_tblPrintBlocks 의 .pr-vl)만 검은 세로선, 머리 아래·합계 위·바깥 테두리 굵게, 둥근 모서리 없음
@@ -269,7 +271,7 @@ function _tblMarkCol(t, sid) {
   if (cells.length) { cells[0].classList.add('my-col-top'); cells[cells.length - 1].classList.add('my-col-bot'); }
   return true;
 }
-// 날짜·요일 칸(맨 왼쪽 두 열)을 sid 열 바로 오른쪽으로 — 인쇄 복제본에만. 부서 묶음 머리는 그 사람 뒤에서 둘로 나눔(뒤쪽은 짧은 이름)
+// 날짜·요일 칸(맨 왼쪽 두 열)을 sid 열 바로 왼쪽으로(11-30 저녁 사용자: 오른쪽 → 왼쪽) — 인쇄 복제본에만. 부서 묶음 머리는 그 사람 앞에서 둘로 나눔(칸 적은 쪽은 짧은 이름)
 function _tblMoveDate(t, sid) {
   const th = sid && [...t.querySelectorAll('thead th.name-th')].find(x => x.dataset.sid === sid); if (!th || !t.tHead) return false;
   const map = _tblGridMap(t), mc = map.get(th), r0 = t.tHead.rows[0];
@@ -277,22 +279,22 @@ function _tblMoveDate(t, sid) {
   if (!dth || !wth || map.get(dth) !== 0 || map.get(wth) !== 1 || mc < 2) return false;
   const g = [...r0.cells].find(c => { const s = map.get(c); return s <= mc && mc < s + (c.colSpan || 1); });
   if (!g || g === dth || g === wth) return false;
-  const a = mc - map.get(g) + 1, b = (g.colSpan || 1) - a;
+  const a = mc - map.get(g), b = (g.colSpan || 1) - a;   // a = 그 사람 앞 칸 수(0 이면 안 나눔), b = 그 사람부터
   const rows = [];   // 본문 줄: [날짜, 요일, 그 사람 칸] — 옮기기 전 열 번호로 찾음
   [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => {
     const cs = [...tr.cells], d0 = cs.find(c => map.get(c) === 0), d1 = cs.find(c => map.get(c) === 1);
     const at = cs.find(c => { const s = map.get(c); return s <= mc && mc < s + (c.colSpan || 1); });
     if (d0 && d1 && at && at !== d0 && at !== d1) rows.push([d0, d1, at]);
   }));
-  if (b > 0) {   // 칸 많은 쪽에 원래 이름('CG (7명)'), 적은 쪽엔 짧은 이름('CG') — 좁으면 잘림(.pr-split)
+  if (a > 0) {   // 칸 많은 쪽에 원래 이름('CG (7명)'), 적은 쪽엔 짧은 이름('CG') — 좁으면 잘림(.pr-split)
     const g2 = g.cloneNode(true), full = String(g.textContent || '').trim(), short = full.replace(/\s*\(.*\)\s*$/, '').trim();
     g.colSpan = a; g2.colSpan = b; g.textContent = a >= b ? full : short; g2.textContent = a >= b ? short : full;
     g.classList.add('pr-split'); g2.classList.add('pr-split'); g.after(g2);
   }
-  g.after(dth, wth);
-  rows.forEach(([d0, d1, at]) => at.after(d0, d1));
+  if (a > 0) g.after(dth, wth); else g.before(dth, wth);
+  rows.forEach(([d0, d1, at]) => at.before(d0, d1));
   const cols = t.querySelector('colgroup') ? [...t.querySelector('colgroup').children] : [];
-  if (cols.length > mc) cols[mc].after(cols[0], cols[1]);
+  if (cols.length > mc) cols[mc].before(cols[0], cols[1]);
   return true;
 }
 // 근무표 화면: 내 근무 강조 켬/끔(이 기기에 기억)
@@ -316,7 +318,7 @@ function tblToggleMyHl() {
 function _tblPrintVariant(tc, o) {
   const t = tc.cloneNode(true);
   t.querySelectorAll('.my-col').forEach(c => c.classList.remove('my-col', 'my-col-top', 'my-col-bot'));
-  if (o.who && o.dateMe) _tblMoveDate(t, o.who);
+  if (o.dateAt) _tblMoveDate(t, o.dateAt);   // 날짜 칸을 그 사람 앞으로(이름 왼쪽·끌어서 고른 자리)
   if (o.who && o.hl) _tblMarkCol(t, o.who);
   _tblPrintBlocks(t);
   return t.outerHTML;
@@ -362,11 +364,12 @@ ${_TBL_PRINT_LINES}
 ${wCss}
 ${o.rh ? `#excel-table tbody td{height:${o.rh}px!important}` : ''}
 :root{--pr-my:${o.myc || _TBL_MY_INK}}
+:root{--pr-mw:${o.myw || 3}px}
 #excel-table th.pr-split{overflow:hidden!important;text-overflow:ellipsis!important}
 #excel-table td.my-col,#excel-table th.my-col{position:relative!important}
-#excel-table .my-col::after{content:''!important;position:absolute!important;top:-1px!important;bottom:-1px!important;left:0!important;right:0!important;border:0 solid var(--pr-my)!important;border-left-width:3px!important;border-right-width:3px!important;pointer-events:none;z-index:3!important}
-#excel-table .my-col-top::after{top:0!important;border-top-width:3px!important}
-#excel-table .my-col-bot::after{bottom:0!important;border-bottom-width:3px!important}
+#excel-table .my-col::after{content:''!important;position:absolute!important;top:-1px!important;bottom:-1px!important;left:0!important;right:0!important;border:0 solid var(--pr-my)!important;border-left-width:var(--pr-mw)!important;border-right-width:var(--pr-mw)!important;border-radius:0!important;pointer-events:none;z-index:3!important}
+#excel-table .my-col-top::after{top:0!important;border-top-width:var(--pr-mw)!important}
+#excel-table .my-col-bot::after{bottom:0!important;border-bottom-width:var(--pr-mw)!important}
 </style></head><body><div class="pr-fit"><div class="pr-box"><div class="pr-title"><b>${esc(o.title)}</b><span>${esc(o.sub)}</span></div><div class="excel-wrap">${o.table}</div></div></div></body></html>`;
 }
 // 인쇄 미리보기(CG배정 인쇄 창과 같은 모양 .cpv-*): 왼쪽 종이(A4·A3) 한 장 미리보기 / 오른쪽 프린터·매수·방향·색 + [인쇄].
@@ -387,13 +390,14 @@ async function printSchedule() {
   tc.querySelectorAll('*').forEach(e => [...e.attributes].forEach(a => { if (/^on/i.test(a.name)) e.removeAttribute(a.name); }));   // 누르기 동작 빼기(인쇄 문서엔 스크립트 없음)
   // 묶음 경계 세로선·내 근무 강조·날짜 칸 옮기기는 build 마다 _tblPrintVariant 로(tc 는 글자색만 박아 둠)
   const base = { css, links, table: tc.outerHTML, title, sub };
-  // 내 근무(11-30): 사람(기본 = 로그인한 나) · 외곽선 강조 · 날짜 칸(맨 왼쪽 / 그 사람 이름 바로 오른쪽)
+  // 내 근무(11-30): 사람(기본 = 로그인한 나) · 외곽선 강조 · 날짜 칸(맨 왼쪽 / 그 사람 이름 바로 왼쪽)
   const people = [...tc.querySelectorAll('thead th.name-th')].map(th => ({ id: th.dataset.sid, name: th.textContent.trim() })).filter(p => p.id);
   const me = _tblMyId(), escH = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let W = 0;   // 표 폭 — 인쇄 문서 안에서 한 번 잼(_tblFitWidth)
   const el = document.createElement('div'); el.id = 'tbl-pv'; el.className = 'cpv-pop';
   el.innerHTML = `<div class="cpv-card" role="dialog" aria-modal="true" aria-label="근무표 인쇄">
-    <div class="cpv-sheetwrap" id="tpv-wrap"><div class="cpv-pagelist" id="tpv-sheets"></div><iframe id="tpv-measure" class="cpv-hidden" title="인쇄용" sandbox="allow-same-origin" aria-hidden="true" tabindex="-1"></iframe></div>
+    <div class="tpv-stage"><div class="cpv-sheetwrap" id="tpv-wrap"><div class="cpv-pagelist" id="tpv-sheets"></div><iframe id="tpv-measure" class="cpv-hidden" title="인쇄용" sandbox="allow-same-origin" aria-hidden="true" tabindex="-1"></iframe></div>
+      <div class="tpv-zoom" role="group" aria-label="미리보기 확대"><button type="button" data-z="-" aria-label="축소" title="축소">&minus;</button><button type="button" data-z="fit" class="tpv-zl" id="tpv-zl" title="한 장 맞춤">맞춤</button><button type="button" data-z="+" aria-label="확대" title="확대(Ctrl+휠·두 번 누르기)">+</button></div></div>
     <aside class="cpv-side">
       <div class="cpv-h"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg><b>근무표 인쇄</b><span id="tpv-size">A4 1장</span></div>
       <div class="cpv-fields">
@@ -402,10 +406,12 @@ async function printSchedule() {
         <div class="cpv-f"><span>용지</span><div class="cpv-seg" id="tpv-paper"><button type="button" data-v="A4">A4</button><button type="button" data-v="A3">A3</button></div></div>
         <div class="cpv-f"><span>방향</span><div class="cpv-seg" id="tpv-orient"><button type="button" data-v="l">가로</button><button type="button" data-v="p">세로</button></div></div>
         <div class="cpv-f"><span>색</span><div class="cpv-seg" id="tpv-color"><button type="button" data-v="c">컬러</button><button type="button" data-v="m">흑백</button></div></div>
-        <p class="cpv-sec">내 근무 <small>고른 사람 열을 외곽선으로 강조하고, 날짜 칸을 그 이름 바로 오른쪽으로 옮길 수 있어요</small></p>
+        <p class="cpv-sec">내 근무 <small>고른 사람 열을 외곽선으로 강조해요. 날짜 칸은 미리보기에서 끌어 원하는 자리에 놓을 수도 있어요</small></p>
         <label class="cpv-f"><span>사람</span><select id="tpv-who"><option value="">없음</option>${people.map(p => `<option value="${escH(p.id)}">${escH(p.name)}${p.id === me ? ' (나)' : ''}</option>`).join('')}</select></label>
         <div class="cpv-f"><span>외곽선 강조</span><div class="cpv-seg" id="tpv-hl"><button type="button" data-v="1">켬</button><button type="button" data-v="0">끔</button></div></div>
-        <div class="cpv-f"><span>날짜 칸</span><div class="cpv-seg" id="tpv-date"><button type="button" data-v="l">맨 왼쪽</button><button type="button" data-v="me">이름 오른쪽</button></div></div>
+        <div class="cpv-f tpv-myopt"><span>선 두께</span><div class="cpv-seg tpv-seg4" id="tpv-lw">${_TBL_MY_LW.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join('')}</div></div>
+        <div class="cpv-f tpv-myopt"><span>선 색 <small id="tpv-mono-note"></small></span><div class="tpv-sw" id="tpv-sw">${_TBL_MY_SW.map(([c, l]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${l}" title="${l}"></button>`).join('')}<label class="tpv-swc" title="직접 고르기"><input type="color" id="tpv-cc" aria-label="선 색 직접 고르기"></label></div></div>
+        <div class="cpv-f"><span>날짜 칸 <small id="tpv-dnote"></small></span><div class="cpv-seg" id="tpv-date"><button type="button" data-v="left">맨 왼쪽</button><button type="button" data-v="me">이름 왼쪽</button></div></div>
         <p class="cpv-note">표를 글자 그대로 고른 용지 한 장에 맞춰 찍어요(그림으로 저장해 찍는 것보다 선명해요). 고른 프린터·설정은 다음에도 그대로예요.</p>
       </div>
       <p class="cpv-st" id="tpv-st" role="status"></p>
@@ -414,22 +420,47 @@ async function printSchedule() {
   document.body.appendChild(el);
   const $ = s => el.querySelector(s), measure = $('#tpv-measure');
   const st = { land: pref.landscape !== false, color: pref.color !== false, a3: pref.paper === 'A3',
-    who: me && people.some(p => p.id === me) ? me : '', hl: pref.myhl !== false, dateMe: pref.datePos === 'me' };
+    who: me && people.some(p => p.id === me) ? me : '', hl: pref.myhl !== false,
+    myc: /^#[0-9a-f]{6}$/i.test(pref.myc || '') ? pref.myc : _TBL_MY_INK, mw: _TBL_MY_LW.some(([v]) => v === pref.mw) ? pref.mw : 3,
+    dateMode: ['me', 'custom'].includes(pref.datePos) ? pref.datePos : 'left', dateSid: pref.dateSid || '' };   // 날짜 칸: left 맨 왼쪽 / me 고른 사람 앞 / custom 끌어 놓은 사람 앞
   const paper = () => (st.a3 ? 'A3' : 'A4');
-  const myc = () => (st.color ? _TBL_MY_INK : '#000');   // 흑백이면 외곽선도 검정(회색으로 흐려지지 않게)
-  const variant = () => ({ ...base, table: _tblPrintVariant(tc, st), myc: myc() });
+  const myc = () => (st.color ? st.myc : '#000');   // 흑백이면 외곽선도 검정(회색으로 흐려지지 않게)
+  const dateAt = () => st.dateMode === 'me' ? st.who : st.dateMode === 'custom' && people.some(p => p.id === st.dateSid) ? st.dateSid : '';
+  const variant = () => ({ ...base, table: _tblPrintVariant(tc, { who: st.who, hl: st.hl, dateAt: dateAt() }), myc: myc(), myw: st.mw });
+  const myVars = h => h.replace(/:root\{--pr-my:[^}]*\}/, ':root{--pr-my:' + myc() + '}').replace(/:root\{--pr-mw:[^}]*\}/, ':root{--pr-mw:' + st.mw + 'px}');   // 선 색·두께는 칸 크기와 상관없어 다시 재지 않고 값만
   $('#tpv-who').value = st.who;
   let html = '', gen = 0, frame = null, sheet = null, inked = Promise.resolve();
   const close = () => { gen++; el.remove(); document.removeEventListener('keydown', onKey, true); removeEventListener('resize', scale); };
-  const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const onKey = e => {
+    if (e.key === 'Escape') { e.stopPropagation(); close(); return; }
+    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (e.key === '+' || e.key === '=') { e.preventDefault(); zoomStep(1); } else if (e.key === '-') { e.preventDefault(); zoomStep(-1); } else if (e.key === '0') { e.preventDefault(); zoomAt(1); }
+  };
   document.addEventListener('keydown', onKey, true);
   $('.cpv-cancel').onclick = close; el.addEventListener('click', e => { if (e.target === el) close(); });
   const dims = () => { const mm = 96 / 25.4, L = st.a3 ? 420 : 297, S = st.a3 ? 297 : 210, pw = (st.land ? L : S) * mm, ph = (st.land ? S : L) * mm, m = _TBL_PAGE_MM * mm; return { mm, pw, ph, m, aw: pw - 2 * m, ah: ph - 2 * m }; };
+  // 미리보기 확대(11-30 사용자 '작아서 잘 안 보임, 확대하면서 볼 수 있게'): zoom = 한 장 맞춤의 몇 배(1~6). 자리 상자(#tpv-sheets)를 줄인 크기로 잡아
+  // 스크롤이 실제 크기대로 되게, 종이(.cpv-sheet)는 transform 으로 줄임. Ctrl+휠(트랙패드 오므리기)·두 번 누르기·[− 맞춤 +]·끌어서 이동
+  let zoom = 1, fitK = 1;
+  const ZMAX = 6, ZSTEPS = [1, 1.5, 2, 3, 4, 6];
   function scale() {
     const host = $('#tpv-sheets'), wrap = $('#tpv-wrap'); if (!host || !sheet) return;
-    const { pw, ph } = dims(), k = Math.min(1, (wrap.clientWidth - 48) / pw, (wrap.clientHeight - 56) / ph);
-    host.style.transform = `scale(${k})`; host.style.marginBottom = (-(1 - k) * host.offsetHeight) + 'px';
+    const { pw, ph } = dims(); fitK = Math.min(1, (wrap.clientWidth - 48) / pw, (wrap.clientHeight - 56) / ph);
+    const k = fitK * zoom;
+    host.style.width = Math.round(pw * k) + 'px'; host.style.height = Math.round(ph * k) + 'px';
+    sheet.style.transform = `scale(${k})`;
+    wrap.classList.toggle('zoomed', zoom > 1.001);
+    const zl = $('#tpv-zl'); if (zl) zl.textContent = zoom > 1.001 ? Math.round(k * 100) + '%' : '맞춤';
   }
+  function zoomAt(nz, cx, cy) {   // cx·cy = 미리보기 칸 안 화면 자리(없으면 가운데) — 그 점이 그대로 있게
+    const host = $('#tpv-sheets'), wrap = $('#tpv-wrap'); if (!host || !sheet) return;
+    nz = Math.min(ZMAX, Math.max(1, nz)); if (Math.abs(nz - zoom) < 0.001) return;
+    if (cx == null) { cx = wrap.clientWidth / 2; cy = wrap.clientHeight / 2; }
+    const k0 = fitK * zoom, px = (wrap.scrollLeft + cx - host.offsetLeft) / k0, py = (wrap.scrollTop + cy - host.offsetTop) / k0;
+    zoom = nz; scale();
+    const k1 = fitK * zoom; wrap.scrollLeft = px * k1 + host.offsetLeft - cx; wrap.scrollTop = py * k1 + host.offsetTop - cy;
+  }
+  const zoomStep = d => { const i = d > 0 ? ZSTEPS.findIndex(z => z > zoom + 0.01) : ZSTEPS.length - 1 - [...ZSTEPS].reverse().findIndex(z => z < zoom - 0.01); zoomAt(ZSTEPS[i] ?? (d > 0 ? ZMAX : 1)); };
   // 숨은 칸에 그려 크기 재기(글꼴 다 들어온 뒤). 폭을 아직 모르면 여기서 찾음
   const measureBox = (h, aw) => new Promise(res => {
     measure.onload = async () => {
@@ -452,10 +483,19 @@ async function printSchedule() {
     $('#tpv-color').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'c') === st.color)));
     $('#tpv-paper').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === paper())));
     $('#tpv-hl').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === '1') === st.hl)); b.disabled = !st.who; });
-    $('#tpv-date').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === 'me') === st.dateMe)); b.disabled = !st.who; });
+    el.querySelectorAll('.tpv-myopt').forEach(x => x.classList.toggle('off', !st.who || !st.hl));
+    $('#tpv-lw').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.v) === st.mw)));
+    const preset = _TBL_MY_SW.some(([c]) => c.toLowerCase() === st.myc.toLowerCase());
+    $('#tpv-sw').querySelectorAll('button[data-c]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.c.toLowerCase() === st.myc.toLowerCase())));
+    const cc = $('#tpv-cc'); cc.value = st.myc; cc.parentElement.classList.toggle('on', !preset); cc.parentElement.style.setProperty('--c', st.myc);
+    $('#tpv-mono-note').textContent = st.color ? '' : '· 흑백 인쇄는 검정';
+    const da = dateAt(), dn = da && st.dateMode === 'custom' ? (people.find(p => p.id === da) || {}).name : '';
+    const dsel = dn ? '' : (st.dateMode === 'me' && st.who) ? 'me' : 'left';
+    $('#tpv-date').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.v === dsel)); b.disabled = b.dataset.v === 'me' && !st.who; });
+    $('#tpv-dnote').textContent = dn ? '· ' + dn + ' 앞(끌어 놓음)' : '';
     $('#tpv-size').textContent = paper() + ' 1장';
     $('#tpv-st').textContent = st.a3 && !a3ok ? 'A3로 바로 인쇄는 근무표 앱 1.5.3부터 돼요. 앱을 업데이트해 주세요.' : '';
-    if (frame) { frame.classList.toggle('mono', !st.color); try { frame.contentDocument.documentElement.style.setProperty('--pr-my', myc()); } catch (e) {} }
+    if (frame) { frame.classList.toggle('mono', !st.color); try { const r = frame.contentDocument.documentElement.style; r.setProperty('--pr-my', myc()); r.setProperty('--pr-mw', st.mw + 'px'); } catch (e) {} }
   };
   const build = async () => {
     const my = ++gen, go = $('.cpv-go'); go.disabled = true;
@@ -473,7 +513,7 @@ async function printSchedule() {
     const host = $('#tpv-sheets'); host.innerHTML = '';
     sheet = document.createElement('div'); sheet.className = 'cpv-sheet'; sheet.style.width = pw + 'px'; sheet.style.height = ph + 'px';
     frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-same-origin allow-modals'); frame.title = '인쇄 미리보기';
-    Object.assign(frame.style, { width: aw + 'px', height: ah + 'px', margin: m + 'px' });
+    Object.assign(frame.style, { width: aw + 'px', height: ah + 'px', margin: m + 'px', pointerEvents: 'none' });   // 누르기·휠은 미리보기 칸이 받음(확대·이동)
     sheet.appendChild(frame); host.appendChild(sheet); frame.srcdoc = html;
     paint(); scale(); go.disabled = false;
   };
@@ -485,11 +525,63 @@ async function printSchedule() {
   }));
   // 내 근무: 강조는 칸 크기가 안 바뀌지만 다시 그림(같은 길), 날짜 칸 옮기기는 열 순서가 바뀜
   $('#tpv-who').addEventListener('change', e => { st.who = e.target.value; paint(); build(); });
-  [['#tpv-hl', 'hl', v => v === '1'], ['#tpv-date', 'dateMe', v => v === 'me']].forEach(([id, k, f]) => $(id).addEventListener('click', e => {
-    const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return;
-    const v = f(b.dataset.v); if (v === st[k]) return; st[k] = v; paint(); build();
-  }));
+  $('#tpv-hl').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const v = b.dataset.v === '1'; if (v === st.hl) return; st.hl = v; paint(); build(); });
+  $('#tpv-date').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return; const prev = dateAt(); st.dateMode = b.dataset.v; paint(); if (dateAt() !== prev) build(); });
+  $('#tpv-lw').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (!b) return; st.mw = Number(b.dataset.v); paint(); });   // 두께·색은 다시 재지 않음(외곽선은 칸 크기와 상관없음)
+  $('#tpv-sw').addEventListener('click', e => { const b = e.target.closest('button[data-c]'); if (!b) return; st.myc = b.dataset.c; paint(); });
+  $('#tpv-cc').addEventListener('input', e => { st.myc = e.target.value; paint(); });
   addEventListener('resize', scale);
+  { // 확대 손잡이: 버튼·Ctrl+휠·두 번 누르기·끌어서 이동
+    const wrap = $('#tpv-wrap'), rel = e => { const r = wrap.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    $('.tpv-zoom').addEventListener('click', e => { const b = e.target.closest('button[data-z]'); if (!b) return; const z = b.dataset.z; if (z === 'fit') zoomAt(1); else zoomStep(z === '+' ? 1 : -1); });
+    wrap.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); const [x, y] = rel(e); zoomAt(zoom * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0025)), x, y); }, { passive: false });
+    wrap.addEventListener('dblclick', e => { if (!e.target.closest('#tpv-sheets')) return; const [x, y] = rel(e); zoomAt(zoom > 1.01 ? 1 : 2.5, x, y); });
+    // 날짜 칸 끌어 옮기기(11-30 사용자 '날짜 칸을 드래그해서 직접 옮길 수 있게'): 미리보기 안 날짜·요일 칸을 잡아 사람 칸 사이에 놓으면 그 사람 앞으로.
+    // 미리보기 iframe 은 누르기를 안 받아(pointer-events none) 이 칸이 받고, iframe 안 칸 자리를 화면 자리로 바꿔(줄인 배율) 맞춤
+    const geo = () => { try {
+      const d = frame && frame.contentDocument, tb = d && d.getElementById('excel-table'); if (!tb || !tb.tHead) return null;
+      const fr = frame.getBoundingClientRect(), s = fr.width / (frame.offsetWidth || 1), m = r => ({ l: fr.left + r.left * s, r: fr.left + r.right * s, t: fr.top + r.top * s, b: fr.top + r.bottom * s });
+      const dc = [...tb.tHead.querySelectorAll('th.date-th, th.dow-th')].map(x => m(x.getBoundingClientRect())); if (dc.length < 2) return null;
+      const T = m(tb.getBoundingClientRect()), D = { l: Math.min(dc[0].l, dc[1].l), r: Math.max(dc[0].r, dc[1].r) };
+      const cands = [{ sid: '', x: T.l }];   // 맨 왼쪽
+      tb.tHead.querySelectorAll('th.name-th').forEach(th => { const r = m(th.getBoundingClientRect()); cands.push({ sid: th.dataset.sid, x: Math.abs(r.l - D.r) < 2 ? D.l : r.l }); });
+      return { T, D, cands };
+    } catch (er) { return null; } };
+    const onDate = (g, e) => g && e.clientX >= g.D.l && e.clientX <= g.D.r && e.clientY >= g.T.t && e.clientY <= g.T.b;
+    let drag = null, ins = null, ghost = null;
+    const nearest = (g, x) => g.cands.reduce((a, c) => (Math.abs(c.x - x) < Math.abs(a.x - x) ? c : a), g.cands[0]);
+    wrap.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || !e.target.closest('#tpv-sheets')) return;
+      const g = geo();
+      if (onDate(g, e)) { drag = { mode: 'date', x0: e.clientX, id: e.pointerId, moved: false, pick: null }; }
+      else if (zoom > 1.001) { drag = { mode: 'pan', x: e.clientX, y: e.clientY, l: wrap.scrollLeft, t: wrap.scrollTop, id: e.pointerId }; wrap.classList.add('dragging'); }
+      else return;
+      e.preventDefault(); try { wrap.setPointerCapture(e.pointerId); } catch (er) {}
+    });
+    wrap.addEventListener('pointermove', e => {
+      if (!drag) { wrap.classList.toggle('on-date', onDate(geo(), e)); return; }
+      if (e.pointerId !== drag.id) return;
+      if (drag.mode === 'pan') { wrap.scrollLeft = drag.l - (e.clientX - drag.x); wrap.scrollTop = drag.t - (e.clientY - drag.y); return; }
+      if (!drag.moved && Math.abs(e.clientX - drag.x0) < 4) return;
+      drag.moved = true;
+      const wr = wrap.getBoundingClientRect();   // 가장자리에 가면 옆으로 밀어 줌(확대했을 때)
+      if (e.clientX < wr.left + 40) wrap.scrollLeft -= 14; else if (e.clientX > wr.right - 40) wrap.scrollLeft += 14;
+      const g = geo(); if (!g) return;
+      const c = nearest(g, e.clientX); drag.pick = c;
+      if (!ins) { ins = document.createElement('div'); ins.className = 'tpv-ins'; wrap.appendChild(ins); }
+      Object.assign(ins.style, { left: (c.x - wr.left + wrap.scrollLeft) + 'px', top: (g.T.t - wr.top + wrap.scrollTop) + 'px', height: (g.T.b - g.T.t) + 'px' });
+      if (!ghost) { ghost = document.createElement('div'); ghost.className = 'tpv-ghost'; ghost.textContent = '날짜'; el.appendChild(ghost); }
+      Object.assign(ghost.style, { left: e.clientX + 'px', top: e.clientY + 'px' });
+    });
+    const end = e => {
+      const d = drag; drag = null; wrap.classList.remove('dragging'); ins && ins.remove(); ghost && ghost.remove(); ins = ghost = null;
+      if (!d || d.mode !== 'date' || !d.moved || !d.pick || (e && e.type === 'pointercancel')) return;
+      const prev = dateAt(), sid = d.pick.sid;
+      if (!sid) st.dateMode = 'left'; else if (sid === st.who) st.dateMode = 'me'; else { st.dateMode = 'custom'; st.dateSid = sid; }
+      paint(); if (dateAt() !== prev) build();
+    };
+    wrap.addEventListener('pointerup', end); wrap.addEventListener('pointercancel', end);
+  }
   // 글자색·굵기 한 번(인쇄 문서에서 밝은 화면 색을 재서 복제본에 박음 → base.table 바꾼 뒤 폭·배율 재기)
   const ink = () => new Promise(res => {
     measure.onload = async () => {
@@ -516,10 +608,10 @@ async function printSchedule() {
     if (!html) return;
     if (st.a3 && !a3ok) { paint(); return; }
     const o = { deviceName: sel.value, copies: Math.min(Math.max(Number($('#tpv-copies').value) || 1, 1), 50), landscape: st.land, color: st.color, duplex: false, pageSize: paper() };
-    try { localStorage.setItem('nd_tbl_print', JSON.stringify({ device: o.deviceName, copies: o.copies, landscape: o.landscape, color: o.color, paper: o.pageSize, myhl: st.hl, datePos: st.dateMe ? 'me' : 'left' })); } catch (e) {}
+    try { localStorage.setItem('nd_tbl_print', JSON.stringify({ device: o.deviceName, copies: o.copies, landscape: o.landscape, color: o.color, paper: o.pageSize, myhl: st.hl, myc: st.myc, mw: st.mw, datePos: st.dateMode, dateSid: st.dateSid })); } catch (e) {}
     if (!canApp) { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { toast('인쇄하지 못했어요.', 'error'); } return; }
     $('#tpv-st').textContent = '';
-    const out = html.replace(/:root\{--pr-my:[^}]*\}/, ':root{--pr-my:' + myc() + '}');   // 미리보기 뒤 색만 바꿨으면 외곽선 색도
+    const out = myVars(html);   // 미리보기 뒤 색·선 색·두께만 바꿨으면 그 값으로
     const r = await ndPrintSend(el, () => window.ndApp.printHtml(Object.assign({ html: out }, o)));   // 진행 막대(js/cg-assign.js)
     if (r && r.ok) { if (el.isConnected) { close(); toast('인쇄를 보냈어요.', 'success'); } }   // 보내는 중에 닫았으면 조용히(인쇄는 계속)
     else if (!el.isConnected) toast('인쇄하지 못했어요' + (r && r.error ? ': ' + r.error : '.'), 'error');
