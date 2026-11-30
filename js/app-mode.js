@@ -217,7 +217,7 @@ const WT_DJ={ kind:'dj', label:'당직', start:'21:00', end:'10:00', content:'�
 function _wtRegular(sid, ds){
   if(typeof isOnLeave==='function'&&isOnLeave(sid,ds)) return false;
   const e=(data.schedule||{})[ds]; if(!e) return false;
-  if(e.danjik===sid||e.danjik2===sid||e.morningDesk===sid||e.satMorning===sid||e.ilgeun===sid||e.newsOh===sid||e.newsOh2===sid) return false;
+  if(e.danjik===sid||e.danjik2===sid||e.morningDesk===sid||e.satMorning===sid||e.ilgeun===sid||e.ilgeun2===sid||e.newsOh===sid||e.newsOh2===sid) return false;   // 2번째 일근(ilgeun2)도 일근(11-29)
   if(typeof getDanjikExitStaff==='function'&&(getDanjikExitStaff(ds)===sid||getDanjik2After(ds,1)===sid)) return false;
   if(e.jogeunSubs&&Object.values(e.jogeunSubs).includes(sid)) return false;
   if((e.jogeunExtra||[]).includes(sid)) return false;

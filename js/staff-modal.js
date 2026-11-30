@@ -135,31 +135,74 @@ function _ndLeadClear(p) {
 // 옮기는 칸: 오늘 이후(배포·작성소 둘 다) 중 ① 이번 저장으로 그날 부서가 바뀐 날 ② 이미 부서를 옮겼는데 엑셀 칸이 그냥 '정근'인 채 예전 부서 목록에 남은 날
 // ③ 이미 옮겼는데 오늘 이후 근무 대부분(3일 이상·제 부서보다 많이)이 다른 한 부서 목록에 남아 있으면 그 목록 = 예전 부서로 봄(가끔 하는 대체 근무와 구분).
 // 'VW대'·'CG대'·VW2(대체 근무)와 데스크는 그대로. 엑셀 칸 글자는 계속 보이게 서명을 다시 맞춤. 반환 = 옮긴 날 수
+// 복합 근무 칸(11-29 점검 — 손입력 parts·엑셀 'X/CG' 등)은 명단을 그냥 옮기지 않고 새 부서로 다시 넣음: 역할(일근·8진·뉴.오) 자리는 두고 그 사람 명단·데스크만 비운 뒤
+//  _dutyComboApply(keep). 일/X 는 명단에 없어도(일근은 자기 부서 명단에 안 넣음) 부서가 바뀐 날이면 다시 넣음 — PROJECT·SPORTS·조근으로 옮겨도.
+//  부서가 그대로인 날은 셈 부서(VW·CG(+XR)·PJ·SPORTS·데스크)가 어긋났을 때만(역할 자리가 바뀌면 둠). X/데 는 예전 부서 데스크를 비우고 새 부서 데스크가 비었을 때만 앉힘
 function _deptMoveLists(p, old) {
   const key = d => ({ vw: 'vw', cg: 'cg', xr: 'xr' })[String(d || '').toLowerCase()];
   const list = (e, k, make) => k === 'xr' ? (make ? (e.xr ||= []) : e.xr) : (make ? ((e[k] ||= {}).workers ||= []) : (e[k] && e[k].workers));
   const today = _todayStr(), both = [[data.schedule, data.newLeaves], [data.draft && data.draft.schedule, data.draft && data.draft.newLeaves]];
   const cnt = { vw: 0, cg: 0, xr: 0 }, moved = new Set(); let own = 0;
-  both.forEach(([sch]) => sch && Object.keys(sch).forEach(ds => {
-    const e = sch[ds], k = key(deptOn(p, ds)); if (ds < today || !e || !k) return;
-    ['vw', 'cg', 'xr'].forEach(f => { const L = list(e, f); if (L && L.includes(p.id)) { if (f === k) own++; else cnt[f]++; } });
+  const comboOf = (e, lv) => {   // 그 사람 칸이 복합 근무면 parts(손입력 칸 먼저 — _comboCellOf 와 같은 순서) | null
+    if (typeof _dutyComboApply !== 'function') return null;
+    const c = e.customCells && e.customCells[p.id]; if (c && c.text) return _comboOk(c.parts) ? c.parts : null;
+    const imp = _importCellDisplay(e, p.id, lv); return imp && imp.text ? _dutyCombo(imp.text) : null;
+  };
+  const reCombo = (e, ds, parts) => {   // 명단(vw·cg·xr·PJ·SPORTS)·데스크만 비우고 그날 부서로 다시 넣기(역할 자리는 그대로)
+    ['vw', 'cg'].forEach(f => { if (e[f] && Array.isArray(e[f].workers)) e[f].workers = e[f].workers.filter(x => x !== p.id); });
+    ['xr', 'project', 'sports'].forEach(f => { if (Array.isArray(e[f])) e[f] = e[f].filter(x => x !== p.id); });
+    if (e.vw && e.vw.desk === p.id) e.vw.desk = null;
+    if (e.cg) ['desk8', 'desk', 'desk5'].forEach(f => { if (e.cg[f] === p.id) e.cg[f] = null; });
+    _dutyComboApply(e, p.id, ds, parts, true);
+  };
+  const RK = ['ilgeun', 'ilgeun2', 'weekday8jin', 'weekday8jin2', 'weekend8jin', 'weekend8jin2', 'newsOh', 'newsOh2'];
+  both.forEach(([sch, lvs]) => sch && Object.keys(sch).forEach(ds => {
+    const e = sch[ds], k = key(deptOn(p, ds)); if (ds < today || !e || !k || comboOf(e, lvs && lvs[ds])) return;   // 복합 근무 날은 예전 부서 판단에서 뺌(X/CG 지원이 많아도 예전 부서 아님)
+    let mine = RK.some(r => r !== 'ilgeun2' && e[r] === p.id);   // 역할 자리(8진·뉴.오·일근, 두 번째 자리 포함) 날 = 제 부서 날(11-29 r3) — 아래에서 자리+xr 명단의 xr 을 빼도 다음 저장 판단이 그대로(VW대 날이 xr 로 안 감)
+    ['vw', 'cg', 'xr'].forEach(f => { const L = list(e, f); if (L && L.includes(p.id)) { if (f === k) mine = true; else cnt[f]++; } });
+    if (mine) own++;
   }));
   const stale = Object.keys(cnt).find(f => cnt[f] >= 3 && cnt[f] > own);
   both.forEach(([sch, lvs]) => {
     if (!sch) return;
     Object.keys(sch).forEach(ds => {
       const e = sch[ds]; if (ds < today || !e) return;
-      const to = key(deptOn(p, ds)); if (!to) return;
-      const was = key(deptOn(old, ds)), lv = lvs && lvs[ds];
+      const lv = lvs && lvs[ds], parts = comboOf(e, lv);
+      if (parts) {   // 복합 근무(11-29): 사본에 다시 넣어 보고 달라질 때만 진짜로 — PROJECT·SPORTS·조근으로 옮겨도(부서 글자 그대로 비교)
+        const up = s => String(deptOn(s, ds) || '').toUpperCase(), same = up(old) === up(p);
+        const sig = x => _importCellSignature(x, p.id, lv), role = x => RK.map(r => x[r] === p.id ? r : '').join();
+        const xrK = x => RK.some(r => r !== 'ilgeun2' && x[r] === p.id) ? 'X' : 'C';   // xr 명단 = 역할 자리(8진·뉴.오·일근, 두 번째 자리 포함)가 있으면 표·홈이 자리+명단 두 번 셈 ↔ cg 명단은 한 번(11-29) — 다르게 봄
+        const at = x => [x.vw && x.vw.workers, x.cg && x.cg.workers, x.xr, x.project, x.sports].map((L, i) => Array.isArray(L) && L.includes(p.id) ? ['V', 'C', xrK(x), 'P', 'S'][i] : '').join('')   // 셈 부서(XR=CG 합)·데스크
+          + (x.vw && x.vw.desk === p.id ? 'v' : '') + (x.cg && ['desk8', 'desk', 'desk5'].some(f => x.cg[f] === p.id) ? 'c' : '');
+        const t = JSON.parse(JSON.stringify(e)); reCombo(t, ds, parts);
+        if (sig(t) === sig(e) || (same && (role(t) !== role(e) || at(t) === at(e)))) return;   // 부서 그대로인 날 = 셈 부서가 어긋났을 때만(역할 자리 없는 XR 의 xr↔cg 명단만 다름은 둠 — 예전 이동이 8진/CG 를 xr 로 옮긴 건 바로잡음)
+        const fromImp = !(e.customCells && e.customCells[p.id] && e.customCells[p.id].text) && e.importedCells && e.importedCells[p.id];
+        reCombo(e, ds, parts);
+        if (fromImp) e.importedCells[p.id].signature = sig(e);   // 엑셀 칸 글자 계속 보이게
+        moved.add(ds); return;
+      }
+      const to = key(deptOn(p, ds)); if (!to) return;   // 그냥 칸은 VW·CG·XR 명단만 옮김(예전 그대로)
+      const was = key(deptOn(old, ds));
+      // 역할 자리로 이미 새 부서 쪽 한 번(11-29 r2): XR 의 8진·8진2·뉴.오·뉴.오2(표·홈·_genVC 는 xr 명단 + 자리 = 두 번, cg·vw 명단 + 자리 = 한 번), 일근(자기 부서 명단 + 일근 = 두 번)
+      //  → 예전 명단에서 빼기만 하고 새 명단엔 안 넣음. 부서 그대로인 XR 날도 xr 명단 + 자리(뉴.오 붓·다시 생성·예전 이동이 만든 두 번 셈)면 xr 명단만 뺌
+      const dbl = (to === 'xr' && RK.some(r => r !== 'ilgeun' && r !== 'ilgeun2' && e[r] === p.id)) || (e.ilgeun === p.id && !_ilHolOut(ds));
       ['vw', 'cg', 'xr'].forEach(from => {
-        const L = from === to ? null : list(e, from); if (!L || !L.includes(p.id)) return;
+        const L = from === to && !(to === 'xr' && dbl) ? null : list(e, from); if (!L || !L.includes(p.id)) return;
         if ((from === 'vw' && e.vw.desk === p.id) || (from === 'cg' && [e.cg.desk8, e.cg.desk, e.cg.desk5].includes(p.id))) return;
         const imp = _importCellDisplay(e, p.id, lv), k = imp ? WORK_TYPE_MAP[_normalizeImportedWorkType(imp.text)] : null;
         if (k === 'vw-sub' || k === 'cg-sub' || _isVw2(e, p.id)) return;
-        if (!(from === was && was !== to) && k !== 'work' && from !== stale) return;
+        if (from !== to && !(from === was && was !== to) && k !== 'work' && from !== stale) return;
         L.splice(L.indexOf(p.id), 1);
-        const T = list(e, to, true); if (!T.includes(p.id)) T.push(p.id);
+        if (!dbl) { const T = list(e, to, true); if (!T.includes(p.id)) T.push(p.id); }
         if (imp) e.importedCells[p.id].signature = _importCellSignature(e, p.id, lv);
+        moved.add(ds);
+      });
+      // 일근 + 같은 쪽 명단(11-29 r3): 일근은 이미 그 부서 쪽 한 명(VW → VW, CG·XR → CG) — 지원 명단(VW 사람 CG대·CG·XR 사람 VW대)이 옮긴 뒤 제 쪽이 되면 두 번 셈
+      //  → 그 쪽 명단(VW → vw, CG·XR → cg·xr)만 뺌(일근 붓·_dutyComboApply 와 같게). 데스크·VW2·엑셀 'VW'·'CG' 칸은 그대로, 엑셀 칸은 서명 다시
+      if (e.ilgeun === p.id && !_ilHolOut(ds)) (to === 'vw' ? ['vw'] : ['cg', 'xr']).forEach(f => {
+        const L = list(e, f); if (!L || !L.includes(p.id) || (f === 'vw' && e.vw.desk === p.id) || (f === 'cg' && [e.cg.desk8, e.cg.desk, e.cg.desk5].includes(p.id)) || _isVw2(e, p.id)) return;
+        const imp = _importCellDisplay(e, p.id, lv), k = imp ? WORK_TYPE_MAP[_normalizeImportedWorkType(imp.text)] : null; if (k === 'vw-sub' || k === 'cg-sub') return;
+        L.splice(L.indexOf(p.id), 1); if (imp) e.importedCells[p.id].signature = _importCellSignature(e, p.id, lv);
         moved.add(ds);
       });
     });

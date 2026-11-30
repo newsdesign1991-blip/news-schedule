@@ -627,7 +627,7 @@ function _notesShown(n,entry){ return String(n||'').replace(/(?:^|,\s*)([^,:]+):
 // 그 사람이 그날 칸에 무엇으로든 들어가 있나(역할 자리·명단·손입력 칸)
 function _entryHas(e,id){
   if(!e||!id) return false;
-  if([e.ilgeun,e.danjik,e.danjik2,e.weekday8jin,e.weekday8jin2,e.weekend8jin,e.weekend8jin2,e.newsOh,e.newsOh2,e.morningDesk,e.satMorning,e.vw?.desk,e.cg?.desk8,e.cg?.desk5].includes(id)) return true;
+  if([e.ilgeun,e.ilgeun2,e.danjik,e.danjik2,e.weekday8jin,e.weekday8jin2,e.weekend8jin,e.weekend8jin2,e.newsOh,e.newsOh2,e.morningDesk,e.satMorning,e.vw?.desk,e.cg?.desk8,e.cg?.desk5].includes(id)) return true;
   return [e.vw?.workers,e.cg?.workers,e.xr,e.project,e.sports,e.restWorkers,e.jogeunExtra,e.jogeunEdu].some(a=>(a||[]).includes(id))||!!e.customCells?.[id]?.text;
 }
 
@@ -795,7 +795,7 @@ function _doApplyImageSchedule(skipNames) {
       // 복합 근무(11-28) '일/데'·'일/CG'·'일/VW' 등 — 한 칸에 두 근무, 근무 인원에 셈(엑셀 합계 수식과 같게). 칸 글자는 아래 importedCells 가 엑셀 그대로
       //  그림 번호 붙은 '일/CG②'도(번호는 _comboParse 가 뗌). 같은 날 일근·8진 칸을 먼저 넣고 맨 뒤에(다른 사람 일근·8진·뉴.오 자리를 덮지 않게 — 11-29 점검)
       const _combo = (wt === undefined && typeof _dutyCombo === 'function') ? _dutyCombo(shown) : null;
-      if (_combo) { _cmbLater.push([s.id, _combo]); applied++; return; }
+      if (_combo) { _cmbLater.push([s.id, _combo, typeof _combo2nd === 'function' && !!_combo2nd(shown)]); applied++; return; }
       if (wt === undefined) {      // 매핑 안 된 표기(면접관 등) → 자동 배정 않고 메모에 '수동입력 필요' 기록
         entry.notes = (entry.notes ? entry.notes + ', ' : '') + `${name}:${workType}(수동입력 필요)`;
         applied++; return;
@@ -873,7 +873,7 @@ function _doApplyImageSchedule(skipNames) {
       } else if (wt === 'ilgeun') {
         // 하루 일근 두 명(엑셀 11월 개편수정 12/6 일근①②, 합계는 둘 다 셈): 일근 칸은 한 자리라 두 번째는 자기 부서 명단으로(한 번만 셈, 11-29 점검)
         if (!entry.ilgeun || entry.ilgeun === s.id) entry.ilgeun = s.id;
-        else if (!_ilHolOut(ds)) _brushAddWorker(entry, s.id, dOn || '');
+        else if (!_ilHolOut(ds)) { _brushAddWorker(entry, s.id, dOn || ''); if (!entry.ilgeun2) entry.ilgeun2 = s.id; }   // 두 번째 일근 표시 ilgeun2(11-29) — 알아보기만(홈·알림·달력이 일근으로), 인원은 명단으로
       } else if (wt === 'rest') {
         // 휴무·퇴근빵 = 쉬는 날(휴가 아님): 칸엔 엑셀 글자(importedCells), 근무 명단엔 안 넣음
         if (!entry.restWorkers) entry.restWorkers = [];
@@ -898,7 +898,15 @@ function _doApplyImageSchedule(skipNames) {
       applied++;
     });
     // 복합 근무(일/데·8진/CG …): 남이 든 일근·8진·뉴.오·데스크 자리는 안 덮음(keep) — 8진·뉴.오는 두 번째 자리, 일근은 자기 부서 명단(엑셀 합계처럼 둘 다 셈)
-    _cmbLater.forEach(([id, parts]) => _dutyComboApply(entry, id, ds, parts, true));
+    //  (11-29 r4) 역할에 2가 붙은 칸('8진2/CG'·'뉴오2/VW'·'일근2/데')이 같은 역할 첫 보통 칸('8진/VW' 등)보다 앞이고 그 역할 첫째 자리가 비었으면 그 보통 칸 바로 뒤로 —
+    //  먼저 넣어 첫째 자리를 받았음(_combo2nd: 처음부터 둘째). 그 밖은 엑셀 차례 그대로(2 표시 칸이 둘째 자리를 뒤 보통 칸보다 먼저 받음)
+    const _k1 = r => r === 'ilgeun' ? 'ilgeun' : r === 'newsoh' ? 'newsOh' : (isWeekdayForm(ds) ? 'weekday8jin' : 'weekend8jin');
+    const _ord = [], _held = {}, _done = {};
+    _cmbLater.forEach(x => { const r = x[1][0];
+      if (x[2] && !_done[r] && !entry[_k1(r)] && _cmbLater.some(y => !y[2] && y[1][0] === r)) { (_held[r] ||= []).push(x); return; }
+      _ord.push(x); if (!x[2] && !_done[r]) { _done[r] = true; _ord.push(...(_held[r] || [])); delete _held[r]; } });
+    Object.values(_held).forEach(h => _ord.push(...h));
+    _ord.forEach(([id, parts]) => _dutyComboApply(entry, id, ds, parts, true));
     // 조근 부서: 엑셀 셀이 비어있는 날은 그날 휴무로 명시(가져오기=엑셀 그대로) → 렌더가 자동으로 '조근' 채우는 것 방지.
     //  (엑셀에 값 있으면 그대로: 조근/8진/신휴가 등. 엑셀에 열 자체가 없는 조근원은 건드리지 않음.)
     (function(){

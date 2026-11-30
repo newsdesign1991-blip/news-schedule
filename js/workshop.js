@@ -573,6 +573,7 @@ function _brushClearStaff(entry, staffId, ds, leaves = data.draft?.newLeaves) {
   if (entry.morningDesk===staffId) entry.morningDesk = null;
   if (entry.satMorning===staffId)  entry.satMorning = null;
   if (entry.ilgeun===staffId)      entry.ilgeun = null;
+  if (entry.ilgeun2===staffId)     delete entry.ilgeun2;   // 두 번째 일근 표시(11-29, 알아보기만)
   if (entry.weekday8jin===staffId) entry.weekday8jin = null;
   if (entry.weekend8jin===staffId) entry.weekend8jin = null;
   if (entry.newsOh===staffId)      entry.newsOh = null;
@@ -625,9 +626,11 @@ function _applyBrush(staffId, ds, skipRender) {
   if (isDispatched(s, ds)) { toast('파견 기간으로 입력이 불가능합니다.', 'error'); return; }
   const dept = (s.dept||'').toLowerCase();
   const bt = wsBrushType;
+  // 첫째 자리(8진·뉴.오·일근)가 비면 둘째 자리 복합 근무 사람('8진/CG' 등, 2 표시 없음)을 첫째로(11-29 r4) — 저장 전 모든 길에서
+  const _promote = () => { if (typeof _comboPromote==='function') _comboPromote(data.draft?.schedule?.[ds], ds); };
   if (bt?.startsWith('special:')) {
     _assignSpecialDuty(_ensureDraftEntry(ds), staffId, ds, bt.slice(8), data.draft.newLeaves ||= {});
-    saveData(data); if(!skipRender)renderWorkshopTable(); return;
+    _promote(); saveData(data); if(!skipRender)renderWorkshopTable(); return;   // _promote = 둘째 자리 복합 근무 사람 첫째로(11-29 r4)
   }
   const dow = new Date(ds+'T00:00:00').getDay();
   const isWE  = dow===0 || dow===6 || !!(data.holidays&&data.holidays[ds]);
@@ -643,7 +646,7 @@ function _applyBrush(staffId, ds, skipRender) {
       const entry = _ensureDraftEntry(ds);
       _brushClearStaff(entry, staffId, ds);
     }
-    saveData(data); if (!skipRender) renderWorkshopTable(); return;
+    _promote(); saveData(data); if (!skipRender) renderWorkshopTable(); return;   // (11-29 r4) _promote
   }
 
   if (bt === 'leave') {
@@ -652,7 +655,7 @@ function _applyBrush(staffId, ds, skipRender) {
     if (!data.draft.newLeaves) data.draft.newLeaves = {};
     if (!data.draft.newLeaves[ds]) data.draft.newLeaves[ds] = [];
     if (!data.draft.newLeaves[ds].includes(staffId)) data.draft.newLeaves[ds].push(staffId);
-    saveData(data); renderWorkshopTable(); return;
+    _promote(); saveData(data); renderWorkshopTable(); return;   // (11-29 r4) _promote
   }
 
   const entry = _ensureDraftEntry(ds);
@@ -665,6 +668,28 @@ function _applyBrush(staffId, ds, skipRender) {
   const _coWd8jin = entry?.weekday8jin === staffId;
   const _coIlgeun = entry?.ilgeun === staffId;
   _brushClearStaff(entry, staffId, ds);
+  // 역할 자리를 남에게 줄 때 원래 주인이 손입력 복합 근무 칸(8진/CG·일/데 …)이면 두 번째 자리로 — 칸 글자 그대로 인원에 한 번 셈(11-29, _comboDemote)
+  //  엑셀 칸(importedCells 글자만, 손입력 칸 없음)도 같게: 그 글자 parts 를 잠깐 손입력 칸처럼 얹어 같은 규칙으로 내리고, 끝에 서명 다시(엑셀 keep 결과와 같음, 11-29)
+  const _lv = data.draft?.newLeaves?.[ds], _xlRe = new Set();
+  const _xlCp = (P,r) => { if (!P||P===staffId||entry.customCells?.[P]?.text||typeof _dutyCombo!=='function') return null; const im=_importCellDisplay(entry,P,_lv), p=im?.text?_dutyCombo(im.text):null; return p&&p[0]===r?p:null; };
+  const _dem = k => { if (typeof _comboDemote!=='function') return; const P=entry[k], xp=_xlCp(P,k==='ilgeun'?'ilgeun':k==='newsOh'?'newsoh':'8jin');
+    if (!xp) { _comboDemote(entry, ds, k, staffId); return; }
+    const cc=entry.customCells, had=!!cc&&P in cc, old=had?cc[P]:undefined;
+    (entry.customCells ||= {})[P]={text:'',parts:xp};
+    try { _comboDemote(entry, ds, k, staffId); } finally { if (had) cc[P]=old; else { delete entry.customCells[P]; if (!cc) delete entry.customCells; } }
+    _xlRe.add(P); };
+  //  두 번째 자리(8진2·뉴.오2)를 뺏기는 복합 근무 사람(손입력·엑셀 칸)은 명단에 없으면 자기 부서 명단으로(엑셀 keep 과 같게, 11-29)
+  //  첫째 자리가 비었으면(첫째 자리 주인이 이 붓으로 둘째로 옮김 등) 그리로 — 엑셀 keep·다시 넣기(_dutyComboReapply)와 같은 결과, 명단은 그대로(두 자리 다 '어디서' 명단만, 11-29)
+  const _dem2 = k => { const P=entry[k], r=k==='newsOh2'?'newsoh':'8jin', c=P&&P!==staffId&&entry.customCells?.[P], xp=!c?.text&&_xlCp(P,r);
+    if (!(c&&typeof _comboOk==='function'&&_comboOk(c.parts)&&c.parts[0]===r)&&!xp) return;
+    if (!entry[k.slice(0,-1)]) entry[k.slice(0,-1)] = P;
+    else if (![entry.vw?.workers,entry.cg?.workers,entry.xr,entry.project,entry.sports].some(a=>(a||[]).includes(P))) _brushAddWorker(entry, P, String(deptOn(staffById(P),ds)||''));
+    if (xp) _xlRe.add(P); };
+  //  데스크(VW데스크·8데스크·5데스크)를 남에게 줄 때 원래 주인 = 끝에서 _comboResign — 엑셀 'X/데' 칸이면 서명 다시(칸 글자 그대로, 뒤에 역할 자리를 줄 때도 내려 앉힘), 아니면 그대로(11-29)
+  const _dk0 = [], _desk = (o,f) => { _dk0.push(o[f]); o[f] = staffId; };
+  //  뉴.오·뉴.오2 붓 명단(11-29 r4): 그날 부서 XR 이면 자리만(xr 명단 + 자리 = 두 번 셈). VW대·CG대 칸에 칠하면 그 명단만(아래 공존 복원 — '뉴.오/CG'처럼 지원 쪽으로 셈, 3차와 같게)
+  //  (11-29 r4) 부서는 그날 부서(deptOn)만 — XR→CG 이동 예약된 사람(s.dept 가 아직 XR)도 그날 CG 면 CG 명단(앞 주인으로 밀려나면 '정근'), 명단도 그날 부서로(옛 부서 명단 + 자리 = 두 번 셈)
+  const _noList = () => { const dd = String(deptOn(s,ds)||'').toLowerCase(); if (_coVwW || _coCgW || dd==='xr') return; _brushAddWorker(entry, staffId, dd); };
 
   if (bt === 'off') {
     // 지우기
@@ -675,15 +700,15 @@ function _applyBrush(staffId, ds, skipRender) {
   } else if (bt === 'vw-desk') {
     if (!entry.vw) entry.vw = {workers:[], desk:null};
     if (!entry.vw.workers.includes(staffId)) entry.vw.workers.push(staffId);
-    entry.vw.desk = staffId;
+    _desk(entry.vw, 'desk');
   } else if (bt === 'desk8') {
     if (!entry.cg) entry.cg = {workers:[], desk8:null, desk5:null};
     if (!entry.cg.workers.includes(staffId)) entry.cg.workers.push(staffId);
-    entry.cg.desk8 = staffId;
+    _desk(entry.cg, 'desk8');
   } else if (bt === 'desk5') {
     if (!entry.cg) entry.cg = {workers:[], desk8:null, desk5:null};
     if (!entry.cg.workers.includes(staffId)) entry.cg.workers.push(staffId);
-    entry.cg.desk5 = staffId;
+    _desk(entry.cg, 'desk5');
   } else if (bt === 'danjik') {
     entry.danjik = staffId;
     _brushAddWorker(entry, staffId, dept);
@@ -700,17 +725,15 @@ function _applyBrush(staffId, ds, skipRender) {
     entry.morningDesk = staffId;
     _brushAddWorker(entry, staffId, dept);
   } else if (bt === '8jin') {
-    if (!isWeekdayForm(ds)) { entry.weekend8jin = staffId; } else { entry.weekday8jin = staffId; }   // 생성·점검과 같은 기준
+    const k = !isWeekdayForm(ds) ? 'weekend8jin' : 'weekday8jin'; _dem(k); entry[k] = staffId;   // 생성·점검과 같은 기준
   } else if (bt === '8jin2') {   // 교육용 두 번째 8진(10-21) — 그날 원래 8진은 그대로, 엑셀 '8진2'와 같은 자리(weekday8jin2·weekend8jin2)
-    if (!isWeekdayForm(ds)) { entry.weekend8jin2 = staffId; } else { entry.weekday8jin2 = staffId; }
+    const k = !isWeekdayForm(ds) ? 'weekend8jin2' : 'weekday8jin2'; _dem2(k); entry[k] = staffId;
   } else if (bt === 'ilgeun') {
-    entry.ilgeun = staffId;
-  } else if (bt === 'newsoh') {
-    entry.newsOh = staffId;
-    _brushAddWorker(entry, staffId, dept);
+    _dem('ilgeun'); entry.ilgeun = staffId;
+  } else if (bt === 'newsoh') {   // 뉴.오·뉴.오2 = 자리 + 자기 부서 명단(3차 전처럼 — PJ·SPORTS 는 홈 PJ/SPORTS 카드·CG배정, 남에게 다시 칠하면 앞 주인 '정근')
+    _dem('newsOh'); entry.newsOh = staffId; _noList();   // XR 사람만 자리만(xr 명단까지 넣으면 표가 두 번 셈, 11-29 r4)
   } else if (bt === 'newsoh2') {
-    entry.newsOh2 = staffId;
-    _brushAddWorker(entry, staffId, dept);
+    _dem2('newsOh2'); entry.newsOh2 = staffId; _noList();   // (11-29 r4) 뉴.오 붓과 같게(XR 사람만 자리만)
   } else if (bt === 'jogeun-edu') {
     if (!entry.jogeunEdu) entry.jogeunEdu=[];
     if (!entry.jogeunEdu.includes(staffId)) entry.jogeunEdu.push(staffId);
@@ -724,16 +747,23 @@ function _applyBrush(staffId, ds, skipRender) {
 
   // 공존 역할 복원: 뉴.오·8진·일근 ↔ VW/CG대체 서로 지우지 않음
   if (bt==='newsoh' || bt==='newsoh2' || bt==='8jin' || bt==='8jin2' || bt==='ilgeun') {
-    if (_coVwW && !(entry.vw?.workers||[]).includes(staffId)) { if(!entry.vw) entry.vw={workers:[],desk:null}; entry.vw.workers.push(staffId); }
-    if (_coCgW && !(entry.cg?.workers||[]).includes(staffId)) { if(!entry.cg) entry.cg={workers:[],desk8:null,desk5:null}; entry.cg.workers.push(staffId); }
+    // 일근은 자기 부서 명단은 안 되살림 — 일근으로 이미 한 명(두 번 셈 막기, _dutyComboApply asIl 과 같게, 11-29). 다른 부서 명단(VW대·CG대)만
+    const _ilVw = bt==='ilgeun' ? String(deptOn(s,ds)||'').toUpperCase()==='VW' : null;
+    if (_coVwW && _ilVw!==true && !(entry.vw?.workers||[]).includes(staffId)) { if(!entry.vw) entry.vw={workers:[],desk:null}; entry.vw.workers.push(staffId); }
+    if (_coCgW && _ilVw!==false && !(entry.cg?.workers||[]).includes(staffId)) { if(!entry.cg) entry.cg={workers:[],desk8:null,desk5:null}; entry.cg.workers.push(staffId); }
   }
   if (bt==='vw-sub' || bt==='cg-sub') {
     if (_coNewsOh) entry.newsOh = staffId;
     if (_coNewsOh2) entry.newsOh2 = staffId;
     if (_coW8jin)  entry.weekend8jin = staffId;
     if (_coWd8jin) entry.weekday8jin = staffId;
-    if (_coIlgeun) entry.ilgeun = staffId;
+    if (_coIlgeun) { entry.ilgeun = staffId;
+      // 일근 + 자기 부서 지원 붓(VW 사람 VW대·CG 쪽 사람 CG대) = 일근만 — 일근으로 이미 그 부서 한 명(두 번 셈 막기, 일근 붓 쪽·_dutyComboApply asIl 과 같게, 11-29)
+      const g = bt==='vw-sub'?'vw':'cg'; if ((String(deptOn(s,ds)||'').toUpperCase()==='VW')===(g==='vw')) entry[g].workers = entry[g].workers.filter(x=>x!==staffId); }
   }
+  _xlRe.forEach(P=>{ if (entry.importedCells?.[P]) entry.importedCells[P].signature=_importCellSignature(entry,P,_lv); });   // 내려 앉힌 엑셀 복합 근무 칸 = 글자 그대로(서명 다시, 11-29)
+  _dk0.forEach(P=>{ if (P&&P!==staffId&&typeof _comboResign==='function') _comboResign(entry, ds, P); });   // 데스크를 내준 엑셀 'X/데' 칸도(11-29)
+  _promote();   // (11-29 r4) 이 칸이 쥐던 첫째 자리가 비었으면(지우기·정근 붓 등) 둘째 자리 복합 근무 사람을 첫째로
 
   saveData(data);
   if (!skipRender) renderWorkshopTable();
@@ -776,7 +806,7 @@ function _wsTypeApply(sid, ds, type){
   const entry = _ensureDraftEntry(ds);
   if (entry.customCells && entry.customCells[sid]) delete entry.customCells[sid];
   _brushClearStaff(entry, sid, ds);                             // 먼저 비움 → SET 의미 보장(토글 회피)
-  if (type==='off') { saveData(data); renderWorkshopTable(); return; }
+  if (type==='off') { if (typeof _comboPromote==='function') _comboPromote(entry, ds); saveData(data); renderWorkshopTable(); return; }   // 지운 칸이 첫째 자리였으면 둘째 자리 복합 근무 사람을 첫째로(11-29 r4)
   const prev = wsBrushType;
   wsBrushType = type;
   try { _applyBrush(sid, ds); } finally { wsBrushType = prev; }
@@ -794,6 +824,7 @@ function _wsTypeSubmit(sid, ds, v){
   _brushClearStaff(entry, sid, ds);
   if (!entry.customCells) entry.customCells = {};
   entry.customCells[sid] = { text: raw.slice(0,8) };
+  if (typeof _comboPromote==='function') _comboPromote(entry, ds);   // (11-29 r4) 위와 같게
   saveData(data); renderWorkshopTable();
   toast('근무명 미인식 → "'+raw.slice(0,8)+'" 텍스트로 저장', 'error');
 }
@@ -871,7 +902,7 @@ function wsBigoEdit(td){
 })();
 // Rectangular, in-app clipboard: store assignment data, never just cell text.
 let _wsSelection=null, _wsClipboard=null;
-const WS_COPY_SINGLE=['danjik','morningDesk','satMorning','ilgeun','weekday8jin','weekend8jin','weekday8jin2','weekend8jin2','newsOh','newsOh2'];
+const WS_COPY_SINGLE=['danjik','morningDesk','satMorning','ilgeun','ilgeun2','weekday8jin','weekend8jin','weekday8jin2','weekend8jin2','newsOh','newsOh2'];   // ilgeun2 = 2번째 일근 표시(11-29)
 const WS_COPY_ARRAY=['project','sports','xr','jogeunExtra','jogeunEdu','restWorkers'];
 function _wsGrid(){
   return [...document.querySelectorAll('#ws-tbody tr')].map(tr=>[...tr.querySelectorAll('td[data-sid][data-ds]')]).filter(row=>row.length);
@@ -909,6 +940,11 @@ function _wsCaptureAssignment(entry,id,leaves,text,dept){
   for(const k of ['customCells','leaveLabels'])if(e[k]?.[id]!=null)copy[k]=JSON.parse(JSON.stringify(e[k][id]));
   const imported=_importCellDisplay(e,id,leaves);
   if(imported)copy.imported=JSON.parse(JSON.stringify(e.importedCells[id]));
+  // 복합 근무 칸(손입력 parts 먼저, 엑셀 글자)은 붙일 때 그 사람·그날로 다시 넣음(11-29) — 역할 첫째 자리였는지만 기억
+  const cc=e.customCells?.[id], cp=cc?.text?(typeof _comboOk==='function'&&_comboOk(cc.parts)?cc.parts:null):(imported?.text&&typeof _dutyCombo==='function'?_dutyCombo(imported.text):null);
+  if(cp){copy.combo=[...cp];copy.comboTop=copy.single.some(k=>cp[0]==='8jin'?/^week(day|end)8jin$/.test(k):k===(cp[0]==='newsoh'?'newsOh':'ilgeun'));
+    copy.comboSlot2=!copy.comboTop&&copy.single.some(k=>cp[0]==='8jin'?/^week(day|end)8jin2$/.test(k):k===(cp[0]==='newsoh'?'newsOh2':'ilgeun2'));   // 둘째 자리(8진2·뉴.오2·ilgeun2)였나 — 붙일 때 명단만 있던 같은 역할 사람보다 먼저(11-29)
+    copy.comboDesk=cp[1]==='desk'&&(e.vw?.desk===id||e.cg?.desk8===id);}   // X/데 칸이 데스크를 진짜 쥐고 있었나(같은 날 뒤 사람이 데스크를 가져간 칸은 아님, 11-29)
   // Automatically derived cells also need a concrete destination assignment.
   if(!copy.single.length&&!copy.arrays.length&&!Object.keys(copy.groups).length&&!copy.leave&&!copy.customCells){
     const label=(imported?.text??text??'').trim();
@@ -924,10 +960,24 @@ function _wsCaptureAssignment(entry,id,leaves,text,dept){
   return copy;
 }
 function _wsWriteAssignment(entry,id,ds,leaves,copy){
+  const cb=copy.combo, f8=k=>/^week(day|end)8jin/.test(k)?k.replace(/^week(day|end)/,isWeekdayForm(ds)?'weekday':'weekend'):k;   // 8진 키는 붙이는 날 틀로(평일↔주말, 11-29)
   // Reject occupied unique duties instead of silently replacing another person.
-  for(const k of copy.single){if(entry[k]&&entry[k]!==id)throw Error(ds+'에 해당 역할의 다른 담당자가 있습니다.');entry[k]=id;}
-  for(const k of copy.arrays){entry[k] ||= [];if(!entry[k].includes(id))entry[k].push(id);}
-  for(const [group,roles] of Object.entries(copy.groups)){
+  for(const k of copy.single.map(f8)){if(cb&&/^(ilgeun|week(day|end)8jin|newsOh)2?$/.test(k))continue;if(entry[k]&&entry[k]!==id)throw Error(ds+'에 해당 역할의 다른 담당자가 있습니다.');entry[k]=id;}
+  for(const k of copy.arrays){if(cb&&['project','sports','xr'].includes(k))continue;
+    // (11-29 r4) PJ·SPORTS·XR 명단 = 붙이는 사람 그날 부서 명단으로(PJ 뉴.오 붓 칸을 토·일 CG 사람에게 붙이면 자리 1 + PJ 명단 1 = 두 번 셈, 칸엔 안 보이는 명단).
+    //  일근 자리면 명단 안 넣음(일근으로 이미 한 명), XR 사람이 8진·뉴.오 자리면 자리만(_noList 와 같게)
+    const rd=['project','sports','xr'].includes(k)&&typeof deptOn==='function'?String(deptOn(staffById(id),ds)||'').toLowerCase():k;
+    if(rd!==k||rd==='xr'){if(entry.ilgeun===id||(rd==='xr'&&['weekday8jin','weekend8jin','weekday8jin2','weekend8jin2','newsOh','newsOh2'].some(x=>entry[x]===id)))continue;if(rd!==k){_brushAddWorker(entry,id,rd);continue;}}
+    entry[k] ||= [];if(!entry[k].includes(id))entry[k].push(id);}
+  if(cb){   // 복합 근무 = 붙이는 사람 부서·그날 틀로 다시 넣기(직접 넣을 때와 같은 칸, 11-29). 남의 자리는 안 덮음: 첫째 자리였으면 비어 있어야, 아니면 엑셀처럼 빈 둘째 자리·명단으로
+    const vw=String(deptOn(staffById(id),ds)||'').toUpperCase()==='VW', k=cb[0]==='ilgeun'?'ilgeun':cb[0]==='newsoh'?'newsOh':f8('weekday8jin'), g=vw?'vw':'cg', f=vw?'desk':'desk8';
+    if(copy.comboTop&&entry[k]&&entry[k]!==id)throw Error(ds+'에 해당 역할의 다른 담당자가 있습니다.');
+    if(cb[1]==='desk'&&copy.comboDesk&&entry[g]?.[f]&&entry[g][f]!==id)throw Error(ds+'에 해당 데스크의 다른 담당자가 있습니다.');
+    const d0=entry[g]?.[f]??null;
+    _dutyComboApply(entry,id,ds,cb,copy.comboTop?undefined:true);
+    if(cb[1]==='desk'&&!copy.comboDesk){entry[g][f]=d0;if(d0&&typeof _comboResign==='function')_comboResign(entry,ds,d0);}   // 원본도 데스크 없던 X/데 = 데스크는 안 건드림(원본 그대로 — 같은 줄의 진짜 데스크 주인과 안 부딪힘, 11-29). 잠깐 가져가며 '데스크 뺏김' 모습으로 맞춘 데스크 주인 엑셀 'Y/데' 칸 서명 = 되돌린 모습으로 다시(_comboResign, 11-29)
+  }
+  for(const [group,roles] of Object.entries(cb?{}:copy.groups)){
     entry[group] ||= {workers:[]};
     for(const k of roles){
       if(k==='workers'){entry[group].workers ||= [];if(!entry[group].workers.includes(id))entry[group].workers.push(id);}
@@ -960,10 +1010,16 @@ function _wsPasteSelection(){
       const entry=draft.schedule[ds] ||= {vw:{workers:[]},cg:{workers:[]}};
       _brushClearStaff(entry,sid,ds,draft.newLeaves);
     }
-    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+    for(const pass of [0,1,2])for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){   // 첫째 자리 사람 먼저 → 둘째 자리였던 복합 근무 → 명단만 있던 복합 근무(칸 순서 상관없이 둘째 자리 표시가 원본 사람에게, 11-29)
+      const cp=_wsClipboard[r][c];if((!cp.combo||cp.comboTop?0:cp.comboSlot2?1:2)!==pass)continue;
       const {sid,ds}=grid[b.r+r][b.c+c].dataset;
-      _wsWriteAssignment(draft.schedule[ds],sid,ds,draft.newLeaves,_wsClipboard[r][c]);
+      _wsWriteAssignment(draft.schedule[ds],sid,ds,draft.newLeaves,cp);
     }
+    // (11-29 r4) 다 붙인 뒤 첫째 자리가 빈 날 = 둘째 자리 복합 근무 사람을 첫째로(붙이는 중엔 안 올림 — 붙일 첫째 자리 칸과 안 부딪힘)
+    if(typeof _comboPromote==='function')for(const ds of new Set(grid.slice(b.r,b.r+rows).flatMap(row=>row.slice(b.c,b.c+cols).map(td=>td.dataset.ds))))_comboPromote(draft.schedule[ds],ds);
+    // (11-29 r4) 복합 근무 칸을 붙인 날 = 손입력 칸 키 순서를 자리에 맞춤(첫째 자리 사람부터 써서 첫째 칸 키가 앞 → 평일 기본 채우기·생성에서 첫째·둘째가 뒤바뀌던 것)
+    //  (11-29 r5) 복합 근무 엑셀 칸을 붙인 날도 — 그날 같은 역할 엑셀 칸 + 손입력 칸이 같이 있으면 엑셀 칸도 손입력 칸으로(_comboXlHand) 옮긴 뒤 맞춤(엑셀 칸이 손입력 칸 앞에 놓여 채우기에서 뒤바뀌던 것)
+    if(typeof _comboKeySort==='function'){const cds=new Set();for(let r=0;r<rows;r++)for(let c=0;c<cols;c++)if(_wsClipboard[r][c].combo)cds.add(grid[b.r+r][b.c+c].dataset.ds);cds.forEach(ds=>{if(typeof _comboXlHand==='function')_comboXlHand(draft.schedule[ds],ds,draft.newLeaves);_comboKeySort(draft.schedule[ds],ds);});}   // (11-29 r5) 엑셀 복합 근무 칸만 붙인 날도. 휴가는 붙인 사본(draft.newLeaves)부터 — 붙일 때 지운 휴가
   }catch(err){toast(err.message+' 붙여넣기를 취소했습니다.','error');return;}
   _pushWsHistory();data.draft=draft;
   _wsSelection={anchor:{...grid[b.r][b.c].dataset},end:{...grid[b.r+rows-1][b.c+cols-1].dataset}};
@@ -1575,7 +1631,9 @@ function _wsCtxKey(e){ if(e.key==='Escape'&&!e.target.closest?.('.ws-ctx-type in
 function _wsApplyCells(targets,fn){
   _pushWsHistory();
   let n=0;
-  for(const t of targets){ const s=staffById(t.sid); if(!s||!isContractActive(s,t.ds)||isDispatched(s,t.ds)) continue; fn(t.sid,t.ds,_ensureDraftEntry(t.ds)); n++; }
+  const days=new Set();
+  for(const t of targets){ const s=staffById(t.sid); if(!s||!isContractActive(s,t.ds)||isDispatched(s,t.ds)) continue; fn(t.sid,t.ds,_ensureDraftEntry(t.ds)); days.add(t.ds); n++; }
+  if(typeof _comboPromote==='function') days.forEach(ds=>_comboPromote(data.draft?.schedule?.[ds],ds));   // 지우기·오른쪽 메뉴로 첫째 자리가 비면 둘째 자리 복합 근무 사람을 첫째로(다 넣은 뒤, 11-29 r4)
   saveData(data); renderWorkshopTable();
   if(!n) toast('계약 외·파견 기간이라 넣지 못했어요.','error');
   return n;

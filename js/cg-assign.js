@@ -48,8 +48,11 @@ function _cgaPeople(ds) {
   (entry.xr || []).forEach(id => add(id, 'XR', false));   // XR 근무(10-20)
   // 프로젝트 인원은 부서와 상관없이 늘 넣음(10-20) — 휴가·수습만 뺌
   (entry.project || []).forEach(id => { const s = staffById(id); if (!s || seen.has(id) || lv.has(id) || (typeof isProbation === 'function' && isProbation(s, ds))) return; seen.add(id); out.push({ id, name: s.name, tag: 'PROJECT' }); });
-  [['8진', entry.weekend8jin], ['8진', entry.weekday8jin], ['8진', entry.weekend8jin2], ['8진', entry.weekday8jin2], ...(typeof ndNote8jin === 'function' ? (x => [...x.j1, ...x.j2].map(id => ['8진', id]))(ndNote8jin(entry)) : []), ['뉴.오', entry.newsOh], ['뉴.오', entry.newsOh2], ['일근', entry.ilgeun]]
-    .forEach(([t, id]) => { if (id && seen.has(id)) { const p = out.find(x => x.id === id); if (p && !p.tag) p.tag = t; } else add(id, t, true); });
+  // 11-29 복합 근무: CG·XR 밖 부서(PJ·SPORTS)라도 칸이 복합 근무이고 역할 자리로 CG 인원에 들면 목록에(홈 CG 칩과 같게) — 일근 = VW 사람 빼고, 8진·뉴.오 = 주말·공휴일 PJ
+  const off = (w => w === 0 || w === 6)(new Date(ds + 'T00:00:00').getDay()) || !!(data.holidays && data.holidays[ds]);
+  const comboCg = id => !!id && typeof _comboCellOf === 'function' && _comboCellOf(entry, id, [...lv]) && (id === entry.ilgeun ? dept(id) !== 'vw' && !(typeof _ilHolOut === 'function' && _ilHolOut(ds)) : off && dept(id) === 'project' && [entry.weekend8jin, entry.weekday8jin, entry.weekend8jin2, entry.weekday8jin2, entry.newsOh, entry.newsOh2].includes(id));
+  [['8진', entry.weekend8jin], ['8진', entry.weekday8jin], ['8진', entry.weekend8jin2], ['8진', entry.weekday8jin2], ...(typeof ndNote8jin === 'function' ? (x => [...x.j1, ...x.j2].map(id => ['8진', id]))(ndNote8jin(entry)) : []), ['뉴.오', entry.newsOh], ['뉴.오', entry.newsOh2], ['일근', entry.ilgeun], ['일근', entry.ilgeun2]]   // 2번째 일근(ilgeun2)도 일근(11-29)
+    .forEach(([t, id]) => { if (id && seen.has(id)) { const p = out.find(x => x.id === id); if (p && (!p.tag || p.tag === 'CG대체' || p.tag === 'XR' || p.tag === 'PROJECT')) p.tag = t; } else if (!vwW.has(id)) add(id, t, !comboCg(id)); });   // 11-29 복합 근무: VW 사람 8진/CG 등은 'CG대체' 말고 역할, CG·XR 사람이 X/VW(VW 지원)면 CG 목록에 안 넣음 / 역할이 부서 꼬리표 XR·PROJECT 보다 먼저(홈 칩처럼)
   // 표에 보이는 그대로(10-21): 엑셀에서 가져온 칸·손으로 쓴 칸은 그 글자를 따름 — 예) 부서를 VW→CG로 옮겼는데 그날 목록은 예전 VW 그대로이고
   //   표의 CG 줄 칸엔 '정근'이 보이는 경우. 그냥 목록만 있는 칸(VW 대체 등)은 위에서 이미 셈. 회색(특별 작업)·집계 제외 칸은 뺌
   if (typeof WORK_TYPE_MAP !== 'undefined' && typeof _normalizeImportedWorkType === 'function') (data.staff || []).forEach(s => {

@@ -690,7 +690,7 @@ Deno.serve(async (req) => {
     if (entry.satMorning === staffId) return 'jogeun'   // 토요 조근(표 '조근', 알림 제어 '조근 (평일·토요)')
     if (entry.morningDesk === staffId) return 'ojende'
     if ([entry.weekday8jin, entry.weekend8jin, entry.weekday8jin2, entry.weekend8jin2].includes(staffId) || note8jinIds(entry, nd?.staff).includes(staffId)) return '8jin'   // 비고 '이름 8진'도(11-17)
-    if (entry.ilgeun === staffId) return 'ilgeun'
+    if (entry.ilgeun === staffId || entry.ilgeun2 === staffId) return 'ilgeun'   // 그날 두 번째 일근(엑셀 일근②·'일/CG' 등, 앱 entry.ilgeun2, 11-29)
     if (entry.newsOh === staffId || entry.newsOh2 === staffId) return 'newsoh'
     if ((entry.restWorkers || []).includes(staffId)) return _offOr()   // 쉬는 사람(표 빈칸)
     if ((entry.jogeunEdu || []).includes(staffId)) return 'jogeun'     // 교육 조근(표 '조근')

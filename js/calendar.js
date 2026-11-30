@@ -336,20 +336,20 @@ function _calRolesShort(entry, sid, ds){   // ds 있으면 조근 부서 기본 
   if(!entry) return [];
   if(entry.danjik===sid) return [{label:'당직',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];
   if(entry.danjik2===sid) return [{label:'당직2',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];   // 당직 배우는 사람(11-29)
-  const r=[];
+  const r=[], _o=(entry.ilgeun2===sid&&entry.ilgeun!==sid)?String(deptOn(staffById(sid),ds)||'').toLowerCase():'';   // 2번째 일근(ilgeun2) = 일근 모양, 자기 부서 명단 칩은 뺌(11-29)
   const C={vw:['var(--vw-bg)','var(--vw-light)','var(--vw)'], cg:['var(--cg-bg)','var(--cg-light)','var(--cg)'], xr:['var(--xr-bg)','var(--xr-light)','var(--xr)'], pj:['var(--project-bg)','var(--project-light)','var(--project)'], sp:['var(--sports-bg)','var(--sports-light)','var(--sports)'], y:['#fef3c7','#c79a5e','#fcd97d'], g:['#d1fae5','#45847a','#6ee7b7'], p:['#ede9fe','#6366f1','#c4b5fd']};
   const add=(label,c)=>r.push({label,bg:c[0],color:c[1],border:c[2]});
   // VW: 데스크 > 근무
   const _wd=!ds||isWeekdayForm(ds);   // 엑셀처럼 주말 틀은 데스크
   if(entry.vw?.desk===sid) add(_wd?'VW데':'데스크',C.vw);
-  else if((entry.vw?.workers||[]).includes(sid)) add('VW',C.vw);
+  else if((entry.vw?.workers||[]).includes(sid)&&_o!=='vw') add('VW',C.vw);
   // CG: 8데스 > 5데스 > 오전데 > 근무 (가장 구체적 1개)
   if(entry.cg?.desk8===sid||entry.cg?.desk===sid) add(_wd?'8데스':'데스크',C.cg);
   else if(entry.cg?.desk5===sid) add(_wd?'5데스':'데스크',C.cg);
   else if(entry.morningDesk===sid) add('오전데',C.y);
-  else if((entry.cg?.workers||[]).includes(sid)) add('CG',C.cg);
+  else if((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') add('CG',C.cg);
   // 독립 역할
-  if(entry.ilgeun===sid) add('일근',C.g);
+  if(entry.ilgeun===sid||entry.ilgeun2===sid) add('일근',C.g);
   if(entry.newsOh===sid) add('뉴오',C.p);
   if(entry.newsOh2===sid) add('뉴오2',C.p);
   if(entry.weekend8jin===sid||entry.weekday8jin===sid||ndNote8jin(entry).j1.includes(sid)) add('8진',C.p);   // 비고 '이름 8진'도(11-17)
@@ -357,9 +357,9 @@ function _calRolesShort(entry, sid, ds){   // ds 있으면 조근 부서 기본 
   if(entry.satMorning===sid) add('조근',C.y);
   if(entry.jogeunSubs&&Object.values(entry.jogeunSubs).includes(sid)) add('조근',C.p);
   else { const me=staffById(sid); if(me?.dept==='조근'&&(!ds||isWeekdayForm(ds))&&!(entry.jogeunSubs&&Object.keys(entry.jogeunSubs).includes(sid))) add('조근',C.p); }
-  if((entry.xr||[]).includes(sid)) add('XR',C.xr);
-  if((entry.project||[]).includes(sid)) add('P.J',C.pj);
-  if((entry.sports||[]).includes(sid)) add('SP',C.sp);
+  if((entry.xr||[]).includes(sid)&&_o!=='xr') add('XR',C.xr);
+  if((entry.project||[]).includes(sid)&&_o!=='project') add('P.J',C.pj);
+  if((entry.sports||[]).includes(sid)&&_o!=='sports') add('SP',C.sp);
   return r;
 }
 function _monthNav(dir){
@@ -520,17 +520,24 @@ function showDayModal(dateStr) {
   if (entry) {
     const _nt = _notesShown(entry.notes, entry); if (_nt) workHtml+=`<div class="day-sect"><div class="day-note">📝 ${_esc(_nt)}</div></div>`;
     if (entry.danjik||entry.danjik2) { const s=staffById(entry.danjik), s2=staffById(entry.danjik2); if(s) ppl.add(entry.danjik); if(s2) ppl.add(entry.danjik2); bands+=`<div class="day-dept-band" style="background:#fee2e2;color:#d65a52;"><div class="dd-band-title">당직</div><div class="dd-band-names">${entry.danjik?`<span class="nm">${s?.name||'?'}</span>`:''}${s2?`<span class="nm">${s2.name} <small style="opacity:.7">배우는 중</small></span>`:''}</div></div>`; }   // 당직2(11-29)
+    // 11-29: 역할·데스크 자리에만 든 사람(엑셀 8진·일근·뉴.오, X/데 복합 근무, 오전데 등)도 그날 부서 줄에 — 홈 근무자 목록처럼. 명단에 이미 있거나 휴가·당직이면 안 넣음
+    const _inAny=new Set([...(entry.xr||[]),...(entry.vw?.workers||[]),...(entry.cg?.workers||[]),...(entry.project||[]),...(entry.sports||[])]), _ex={};
+    [entry.weekday8jin,entry.weekend8jin,entry.weekday8jin2,entry.weekend8jin2,entry.newsOh,entry.newsOh2,entry.ilgeun,entry.vw?.desk,entry.cg?.desk8,entry.cg?.desk5,entry.cg?.desk,entry.morningDesk,entry.satMorning]
+      .forEach(id=>{ if(!id||_inAny.has(id)||id===entry.danjik||id===entry.danjik2||(data.leaves?.[id]||[]).includes(dateStr)||(data.newLeaves?.[dateStr]||[]).includes(id)) return; const k=String(deptOn(staffById(id),dateStr)||'').toLowerCase(); _inAny.add(id); (_ex[k]||=[]).push(id); });
+    const _n8=(x=>new Set([...x.j1,...x.j2]))(nd8jinIds(entry));
+    const _tg=id=>_n8.has(id)?'8진':(id===entry.newsOh||id===entry.newsOh2)?'뉴.오':(id===entry.ilgeun||id===entry.ilgeun2)?'일근':id===entry.morningDesk?'오전데':id===entry.satMorning?'조근':'';   // 홈 칩과 같은 꼬리표
+    const _d8=entry.cg?.desk8||entry.cg?.desk, _d5=entry.cg?.desk5;   // CG 데스크 = desk8(옛 desk)·desk5 — 홈처럼 ★·☆
     const depts=[
-      {key:'xr',label:'XR',bg:'var(--xr-bg)',fg:'var(--xr-light)',workers:(entry.xr||[]),desk:null},
-      {key:'vw',label:'VW',bg:'var(--vw-bg)',fg:'var(--vw-light)',workers:(entry.vw?.workers||[]),desk:entry.vw?.desk},
-      {key:'cg',label:'CG',bg:'var(--cg-bg)',fg:'var(--cg-light)',workers:(entry.cg?.workers||[]),desk:entry.cg?.desk},
-      {key:'project',label:'PROJECT',bg:'var(--project-bg)',fg:'var(--project-light)',workers:(entry.project||[]),desk:null},
-      {key:'sports',label:'SPORTS',bg:'var(--sports-bg)',fg:'var(--sports-light)',workers:(entry.sports||[]),desk:null},
-    ];
-    depts.forEach(({key,label,bg,fg,workers,desk})=>{
+      {key:'xr',label:'XR',bg:'var(--xr-bg)',fg:'var(--xr-light)',workers:(entry.xr||[])},
+      {key:'vw',label:'VW',bg:'var(--vw-bg)',fg:'var(--vw-light)',workers:(entry.vw?.workers||[])},
+      {key:'cg',label:'CG',bg:'var(--cg-bg)',fg:'var(--cg-light)',workers:(entry.cg?.workers||[])},
+      {key:'project',label:'PROJECT',bg:'var(--project-bg)',fg:'var(--project-light)',workers:(entry.project||[])},
+      {key:'sports',label:'SPORTS',bg:'var(--sports-bg)',fg:'var(--sports-light)',workers:(entry.sports||[])},
+    ].map(d=>({...d,workers:[...d.workers,...(_ex[d.key]||[])]}));
+    depts.forEach(({key,label,bg,fg,workers})=>{
       if(!workers.length) return;
       workers.forEach(id=>{ if(staffById(id)) ppl.add(id); });
-      const names=workers.map(id=>{ const s=staffById(id); const isDesk=id===desk; return s?`<span class="nm">${isDesk?'<span class="desk-star">★</span>':''}${s.name}</span>`:''; }).join('');
+      const names=workers.map(id=>{ const s=staffById(id); const mk=(id===entry.vw?.desk||id===_d8)?'★':id===_d5?'☆':''; const t=_tg(id); return s?`<span class="nm">${mk?`<span class="desk-star">${mk}</span>`:''}${s.name}${t?` <small style="opacity:.7">${t}</small>`:''}</span>`:''; }).join('');
       bands+=`<div class="day-dept-band" style="background:${bg};color:${fg};"><div class="dd-band-title">${label} · ${workers.length}명</div><div class="dd-band-names">${names}</div></div>`;
     });
   }

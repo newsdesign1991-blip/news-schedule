@@ -6,10 +6,10 @@ function _getPersonRoles(entry, sid, ds) {   // ds 있으면 조근 부서 기�
   if (!entry) return [];
   if (entry.danjik===sid) return [{label:'당직',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];
   if (entry.danjik2===sid) return [{label:'당직2',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];   // 당직 배우는 사람(11-29)
-  const roles = [];
-  if ((entry.vw?.workers||[]).includes(sid)) roles.push({label:'VW 근무',bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
+  const roles = [], _o=(entry.ilgeun2===sid&&entry.ilgeun!==sid)?String(deptOn(staffById(sid),ds)||'').toLowerCase():'';   // 2번째 일근(entry.ilgeun2, 11-29) = 일근 모양: 인원 때문에 든 자기 부서 명단 칩(vw·cg·xr·project·sports)은 뺌
+  if ((entry.vw?.workers||[]).includes(sid)&&_o!=='vw') roles.push({label:'VW 근무',bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
   if (entry.vw?.desk===sid) roles.push({label:_DL(ds).vw[0],short:_DL(ds).vw[1],bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
-  if ((entry.cg?.workers||[]).includes(sid)) roles.push({label:'CG 근무',bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
+  if ((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') roles.push({label:'CG 근무',bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
   if (entry.cg?.desk8===sid||entry.cg?.desk===sid) roles.push({label:_DL(ds).c8[0],short:_DL(ds).c8[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
   if (entry.cg?.desk5===sid) roles.push({label:_DL(ds).c5[0],short:_DL(ds).c5[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
   if (entry.newsOh===sid) roles.push({label:'뉴.오',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
@@ -20,13 +20,13 @@ function _getPersonRoles(entry, sid, ds) {   // ds 있으면 조근 부서 기�
   if (entry.weekend8jin2===sid||entry.weekday8jin2===sid||(entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&!ndNote8jin(entry).j1.includes(sid)&&ndNote8jin(entry).j2.includes(sid))) roles.push({label:'8진2',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 두 번째 8진(엑셀 8진2·8진/CG 가 남의 8진 날, 11-29)
   if (entry.morningDesk===sid) roles.push({label:'오데',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
   if (entry.satMorning===sid) roles.push({label:'토요 조근',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
-  if (entry.ilgeun===sid) roles.push({label:'일근',bg:'#d1fae5',color:'#45847a',border:'#6ee7b7'});
-  if ((entry.xr||[]).includes(sid)) roles.push({label:'XR 근무',bg:'var(--xr-bg)',color:'var(--xr-light)',border:'var(--xr)'});
+  if (entry.ilgeun===sid||entry.ilgeun2===sid) roles.push({label:'일근',bg:'#d1fae5',color:'#45847a',border:'#6ee7b7'});   // 2번째 일근(ilgeun2)도(11-29)
+  if ((entry.xr||[]).includes(sid)&&_o!=='xr') roles.push({label:'XR 근무',bg:'var(--xr-bg)',color:'var(--xr-light)',border:'var(--xr)'});
   if (entry.jogeunSubs) { Object.values(entry.jogeunSubs).forEach(subId => { if (subId===sid) roles.push({label:'조근 대체',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'}); }); }
   const me = staffById(sid);
   if (me?.dept==='조근' && (!ds || isWeekdayForm(ds)) && !(entry.restWorkers||[]).includes(sid)) { const subbed = entry.jogeunSubs && Object.keys(entry.jogeunSubs).includes(sid); if (!subbed) roles.push({label:'조근',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'}); }
-  if ((entry.project||[]).includes(sid)) roles.push({label:'P.J',bg:'var(--project-bg)',color:'var(--project-light)',border:'var(--project)'});
-  if ((entry.sports||[]).includes(sid)) roles.push({label:'SPORTS',bg:'var(--sports-bg)',color:'var(--sports-light)',border:'var(--sports)'});
+  if ((entry.project||[]).includes(sid)&&_o!=='project') roles.push({label:'P.J',bg:'var(--project-bg)',color:'var(--project-light)',border:'var(--project)'});
+  if ((entry.sports||[]).includes(sid)&&_o!=='sports') roles.push({label:'SPORTS',bg:'var(--sports-bg)',color:'var(--sports-light)',border:'var(--sports)'});
   return roles;
 }
 // 근무표 열(사람) 클릭 → 그 사람의 기간 내 근무를 표로 보여주는 팝업 (휴가 팝업과 동일 스타일)
@@ -37,12 +37,16 @@ function _dinnerIsRegular(s, ds) {
   if ((data.leaves?.[id] || []).includes(ds) || (data.newLeaves?.[ds] || []).includes(id)) return false;
   if (getDanjikExitStaff(ds) === id || getDanjikOffStaff(ds) === id || getDanjik2After(ds, 1) === id || getDanjik2After(ds, 2) === id) return false;
   // Time guide: duty 21–next 10, early 04–13, morning desk 09–18, newsOh 11–21, ilgeun 10–21.
-  const special = ['danjik','ilgeun','satMorning','morningDesk','newsOh','newsOh2'];
+  const special = ['danjik','ilgeun','ilgeun2','satMorning','morningDesk','newsOh','newsOh2'];   // ilgeun2 = 2번째 일근(11-29)
   if (special.some(key => e[key] === id)) return false;
   if (['restWorkers','jogeunEdu','jogeunExtra'].some(key => (e[key] || []).includes(id))) return false;
   if (Object.values(e.jogeunSubs || {}).includes(id)) return false;
   // Known custom labels use the same documented 12:00–21:00 shift; unknown labels are not guessed.
-  const custom = e.customCells?.[id]?.text;
+  const cc = e.customCells?.[id], custom = cc?.text;
+  // 복합 근무(역할/어디서, 11-29)는 글자 목록 말고 역할로: 8진 = 정근 시간, 뉴.오·일근 = 아님(손입력·엑셀 칸 같게)
+  const imp = !custom && typeof _importCellDisplay === 'function' ? _importCellDisplay(e, id, data.newLeaves?.[ds] || []) : null;
+  const cp = typeof _dutyCombo !== 'function' ? null : custom ? (_comboOk(cc.parts) ? cc.parts : _dutyCombo(custom)) : imp?.text ? _dutyCombo(imp.text) : null;
+  if (cp) return cp[0] === '8jin';
   if (custom) return ['정근','8진','8진2','VW','CG','VW대','CG대','VW대체','CG대체','데스크','VW데스크','8데스','5데스','8데스크','5데스크'].includes(custom.replace(/\s/g,''));
   const regularRoles = [e.vw?.desk,e.cg?.desk,e.cg?.desk8,e.cg?.desk5,e.weekend8jin,e.weekday8jin,e.weekend8jin2,e.weekday8jin2,...ndNote8jin(e).j1,...ndNote8jin(e).j2];   // 비고 '이름 8진'(11-17)
   if (regularRoles.includes(id)) return true;
@@ -247,10 +251,10 @@ function renderMySchedule() {
     // 당직이면 당직만 표시 (VW/CG 등 다른 근무 역할 생략)
     if (entry.danjik===sid) return [{label:'당직',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];
     if (entry.danjik2===sid) return [{label:'당직2',bg:'#fee2e2',color:'#d65a52',border:'#f8a0a0'}];   // 당직 배우는 사람(11-29)
-    const roles = [];
-    if ((entry.vw?.workers||[]).includes(sid)) roles.push({label:'VW 근무',bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
+    const roles = [], _o=(entry.ilgeun2===sid&&entry.ilgeun!==sid)?String(deptOn(staffById(sid),ds)||'').toLowerCase():'';   // 2번째 일근(ilgeun2) = 일근 모양(11-29)
+    if ((entry.vw?.workers||[]).includes(sid)&&_o!=='vw') roles.push({label:'VW 근무',bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
     if (entry.vw?.desk===sid) roles.push({label:_DL(ds).vw[0],short:_DL(ds).vw[1],bg:'var(--vw-bg)',color:'var(--vw-light)',border:'var(--vw)'});
-    if ((entry.cg?.workers||[]).includes(sid)) roles.push({label:'CG 근무',bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
+    if ((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') roles.push({label:'CG 근무',bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
     if (entry.cg?.desk8===sid||entry.cg?.desk===sid) roles.push({label:_DL(ds).c8[0],short:_DL(ds).c8[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
     if (entry.cg?.desk5===sid) roles.push({label:_DL(ds).c5[0],short:_DL(ds).c5[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
     if (entry.newsOh===sid) roles.push({label:'뉴.오',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
@@ -261,8 +265,8 @@ function renderMySchedule() {
     if (entry.weekend8jin2===sid||entry.weekday8jin2===sid||(entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&!ndNote8jin(entry).j1.includes(sid)&&ndNote8jin(entry).j2.includes(sid))) roles.push({label:'8진2',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 두 번째 8진(엑셀 8진2·8진/CG 가 남의 8진 날, 11-29)
     if (entry.morningDesk===sid) roles.push({label:'오데',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
     if (entry.satMorning===sid) roles.push({label:'토요 조근',bg:'#fef3c7',color:'#c79a5e',border:'#fcd97d'});
-    if (entry.ilgeun===sid) roles.push({label:'일근',bg:'#d1fae5',color:'#45847a',border:'#6ee7b7'});
-    if ((entry.xr||[]).includes(sid)) roles.push({label:'XR 근무',bg:'var(--xr-bg)',color:'var(--xr-light)',border:'var(--xr)'});
+    if (entry.ilgeun===sid||entry.ilgeun2===sid) roles.push({label:'일근',bg:'#d1fae5',color:'#45847a',border:'#6ee7b7'});
+    if ((entry.xr||[]).includes(sid)&&_o!=='xr') roles.push({label:'XR 근무',bg:'var(--xr-bg)',color:'var(--xr-light)',border:'var(--xr)'});
     if (entry.jogeunSubs) {
       Object.values(entry.jogeunSubs).forEach(subId => {
         if (subId===sid) roles.push({label:'조근 대체',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
@@ -273,8 +277,8 @@ function renderMySchedule() {
       const subbed = entry.jogeunSubs && Object.keys(entry.jogeunSubs).includes(sid);
       if (!subbed) roles.push({label:'조근',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
     }
-    if ((entry.project||[]).includes(sid)) roles.push({label:'P.J',bg:'var(--project-bg)',color:'var(--project-light)',border:'var(--project)'});
-    if ((entry.sports||[]).includes(sid)) roles.push({label:'SPORTS',bg:'var(--sports-bg)',color:'var(--sports-light)',border:'var(--sports)'});
+    if ((entry.project||[]).includes(sid)&&_o!=='project') roles.push({label:'P.J',bg:'var(--project-bg)',color:'var(--project-light)',border:'var(--project)'});
+    if ((entry.sports||[]).includes(sid)&&_o!=='sports') roles.push({label:'SPORTS',bg:'var(--sports-bg)',color:'var(--sports-light)',border:'var(--sports)'});
     return roles;
   }
   function chipHtml(r, size='13px') {
