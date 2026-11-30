@@ -414,12 +414,14 @@ async function printSchedule() {
         <div class="cpv-f"><span>용지</span><div class="cpv-seg" id="tpv-paper"><button type="button" data-v="A4">A4</button><button type="button" data-v="A3">A3</button></div></div>
         <div class="cpv-f"><span>방향</span><div class="cpv-seg" id="tpv-orient"><button type="button" data-v="l">가로</button><button type="button" data-v="p">세로</button></div></div>
         <div class="cpv-f"><span>색</span><div class="cpv-seg" id="tpv-color"><button type="button" data-v="c">컬러</button><button type="button" data-v="m">흑백</button></div></div>
+        <div class="tpv-mybox">
         <p class="cpv-sec">내 근무 <small>고른 사람 열을 외곽선으로 강조해요. 날짜 칸은 미리보기에서 끌어 원하는 자리에 놓을 수도 있어요</small></p>
         <label class="cpv-f"><span>사람</span><select id="tpv-who"><option value="">없음</option>${people.map(p => `<option value="${escH(p.id)}">${escH(p.name)}${p.id === me ? ' (나)' : ''}</option>`).join('')}</select></label>
         <div class="cpv-f"><span>외곽선 강조</span><div class="cpv-seg" id="tpv-hl"><button type="button" data-v="1">켬</button><button type="button" data-v="0">끔</button></div></div>
         <div class="cpv-f tpv-myopt"><span>선 두께</span><div class="cpv-seg tpv-seg4" id="tpv-lw">${_TBL_MY_LW.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join('')}</div></div>
         <div class="cpv-f tpv-myopt"><span>선 색 <small id="tpv-mono-note"></small></span><div class="tpv-sw" id="tpv-sw">${_TBL_MY_SW.map(([c, l]) => `<button type="button" data-c="${c}" style="background:${c}" aria-label="${l}" title="${l}"></button>`).join('')}<label class="tpv-swc" title="직접 고르기"><input type="color" id="tpv-cc" aria-label="선 색 직접 고르기"></label></div></div>
         <div class="cpv-f"><span>날짜 칸 <small id="tpv-dnote"></small></span><div class="cpv-seg" id="tpv-date"><button type="button" data-v="left">맨 왼쪽</button><button type="button" data-v="me">이름 왼쪽</button></div></div>
+        </div>
         <p class="cpv-note">표를 글자 그대로 고른 용지 한 장에 맞춰 찍어요(그림으로 저장해 찍는 것보다 선명해요). 고른 프린터·설정은 다음에도 그대로예요.</p>
       </div>
       <p class="cpv-st" id="tpv-st" role="status"></p>
