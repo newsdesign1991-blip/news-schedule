@@ -325,7 +325,7 @@ function _tblPrintVariant(tc, o) {
     const map = _tblGridMap(t), th = t.querySelector('thead th.my-col-top'), mc = th ? map.get(th) : -1;
     if (mc >= 0) [...t.rows].forEach(tr => [...tr.cells].forEach(c => {
       const s = map.get(c);
-      if ((s === mc && c.classList.contains('my-col')) || s === mc + 1) c.classList.remove('pr-vl');
+      if (s === mc || s === mc + 1) c.classList.remove('pr-vl');   // 내 칸·부서 머리(외곽선이 맨 위 부서 줄까지 올라감)·바로 오른쪽 칸(날짜 칸을 옆에 둬도 같음)
     }));
   }
   return t.outerHTML;
@@ -372,10 +372,11 @@ ${wCss}
 ${o.rh ? `#excel-table tbody td{height:${o.rh}px!important}` : ''}
 :root{--pr-my:${o.myc || _TBL_MY_INK}}
 :root{--pr-mw:${o.myw || 3}px}
+:root{--pr-dh:${o.dh || 0}px}
 #excel-table th.pr-split{overflow:hidden!important;text-overflow:ellipsis!important}
 #excel-table td.my-col,#excel-table th.my-col{position:relative!important}
 #excel-table .my-col::after{content:''!important;position:absolute!important;top:-1px!important;bottom:-1px!important;left:0!important;right:0!important;border:0 solid var(--pr-my)!important;border-left-width:var(--pr-mw)!important;border-right-width:var(--pr-mw)!important;border-radius:0!important;pointer-events:none;z-index:3!important}
-#excel-table .my-col-top::after{top:0!important;border-top-width:var(--pr-mw)!important}
+#excel-table .my-col-top::after{top:calc(-1 * var(--pr-dh))!important;border-top-width:var(--pr-mw)!important}
 #excel-table .my-col-bot::after{bottom:0!important;border-bottom-width:var(--pr-mw)!important}
 </style></head><body><div class="pr-fit"><div class="pr-box"><div class="pr-title"><b>${esc(o.title)}</b><span>${esc(o.sub)}</span></div><div class="excel-wrap">${o.table}</div></div></div></body></html>`;
 }
@@ -481,7 +482,8 @@ async function printSchedule() {
         for (const tr of t.rows) { let mx = 0; for (const c of tr.cells) { const s = cw.getComputedStyle(c); mx = Math.max(mx, ex(s.borderTopWidth) + ex(s.borderBottomWidth)); } fix += mx; }
         const wr = t.closest('.excel-wrap'); if (wr) { const s = cw.getComputedStyle(wr); fix += ex(s.borderTopWidth) + ex(s.borderBottomWidth); }
       }
-      res({ h: b ? Math.ceil(b.offsetHeight + fix) : 0, n: d.querySelectorAll('#excel-table tbody tr').length });
+      const dr = t && t.querySelector('thead tr.dept-row');   // 부서 머리 줄 높이 — 외곽선을 이름 칸에서 맨 위 부서 줄까지 올림(11-30 사용자)
+      res({ h: b ? Math.ceil(b.offsetHeight + fix) : 0, n: d.querySelectorAll('#excel-table tbody tr').length, dh: dr ? dr.getBoundingClientRect().height : 0 });
     };
     measure.style.width = aw + 'px'; measure.style.height = '400px'; measure.srcdoc = h;
   });
@@ -516,7 +518,7 @@ async function printSchedule() {
       r = await measureBox(_tblPrintHtml({ ...vb, W, K: 1, rh, land: st.land, paper: paper() }), aw); if (my !== gen) return;
     }
     const K = Math.floor(Math.min(kw, ah / Math.max(1, r.h + 4)) * 0.985 * 1000) / 1000;
-    html = _tblPrintHtml({ ...vb, W, K, H: r.h, rh, land: st.land, paper: paper() });
+    html = _tblPrintHtml({ ...vb, W, K, H: r.h, rh, dh: r.dh, land: st.land, paper: paper() });
     const host = $('#tpv-sheets'); host.innerHTML = '';
     sheet = document.createElement('div'); sheet.className = 'cpv-sheet'; sheet.style.width = pw + 'px'; sheet.style.height = ph + 'px';
     frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-same-origin allow-modals'); frame.title = '인쇄 미리보기';
@@ -1058,7 +1060,7 @@ function renderTable() {
   tbody+=`<tr class="name-foot-row"><td class="date-td">이름</td><td class="dow-td"></td>${nameFoot}<td></td><td></td><td></td></tr>`;
 
   document.getElementById('excel-tbody').innerHTML=tbody;
-  (function(){ var dr=document.querySelector('.excel-table thead tr.dept-row'); if(dr){ var h=dr.getBoundingClientRect().height; document.querySelectorAll('.excel-table thead th.name-th').forEach(function(el){ el.style.top=h+'px'; }); } })();
+  (function(){ var dr=document.querySelector('.excel-table thead tr.dept-row'); if(dr){ var h=dr.getBoundingClientRect().height; var _t=document.getElementById('excel-table'); if(_t&&_t.style) _t.style.setProperty('--tbl-dh', h+'px');   /* 내 근무 외곽선을 부서 머리 줄까지(11-30) */ document.querySelectorAll('.excel-table thead th.name-th').forEach(function(el){ el.style.top=h+'px'; }); } })();
   // 비고 열 폭을 가장 긴 비고 내용에 맞춰 동적 조정(안 잘리게) — 이미지 저장도 렌더된 표 그대로라 함께 반영
   (function(){
     var col=document.getElementById('excel-bigo-col'); var tb=document.getElementById('excel-tbody');

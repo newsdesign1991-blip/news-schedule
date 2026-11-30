@@ -75,7 +75,7 @@ body.ws-coldragging, body.ws-coldragging * { user-select: none !important; -webk
 [data-theme="dark"] { --my-hl: #fb923c; }
 .excel-table tbody td.my-col { position: relative; }
 .excel-table .my-col::after { content: ''; position: absolute; top: 0; bottom: -1px; left: 0; right: 0; border: 0 solid var(--my-hl); border-left-width: 2px; border-right-width: 2px; pointer-events: none; z-index: 4; }
-.excel-table .my-col-top::after { border-top-width: 2px; }
+.excel-table .my-col-top::after { border-top-width: 2px; top: calc(-1 * var(--tbl-dh, 0px)); }   /* 맨 위 부서 머리(CG 등) 줄까지 — 높이는 renderTable 이 잼 */
 .excel-table .my-col-bot::after { border-bottom-width: 2px; }   /* 각진 사각형(11-30 사용자 — 둥근 모서리 X) */
 .tbl-btn.tbl-my[aria-pressed="true"] { background: var(--my-hl); border-color: var(--my-hl); color: #fff; }
 .tbl-btn.tbl-my[aria-pressed="true"]:hover { filter: brightness(1.05); color: #fff; }
