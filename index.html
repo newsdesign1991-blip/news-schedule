@@ -50,11 +50,11 @@ window.addEventListener('error', function(e){ var t=e.target, u=t&&(t.src||t.hre
 <link rel="stylesheet" href="css/base.css?v=49d694c3">
 <link rel="stylesheet" href="css/dark.css?v=bd84200c">
 <link rel="stylesheet" href="css/nav.css?v=6188edb9">
-<link rel="stylesheet" href="css/home.css?v=5c3f43a7">
+<link rel="stylesheet" href="css/home.css?v=82e81152">
 <link rel="stylesheet" href="css/notice-poll.css?v=01718f6c">
 <link rel="stylesheet" href="css/toss-common.css?v=25a65ef5">
 <link rel="stylesheet" href="css/calendar.css?v=fb8bf996">
-<link rel="stylesheet" href="css/table.css?v=be0adf67">
+<link rel="stylesheet" href="css/table.css?v=6bba593f">
 <link rel="stylesheet" href="css/modal.css?v=a328feb2">
 <link rel="stylesheet" href="css/admin.css?v=8a56f85e">
 <link rel="stylesheet" href="css/gantt-etc.css?v=359c7443">
@@ -625,6 +625,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
       </div>
       <div class="tbl-actions">
         <button class="tbl-btn" onclick="tableThisPeriod()">이번 기간</button>
+        <button class="tbl-btn tbl-my" id="tbl-my-btn" style="display:none;" onclick="tblToggleMyHl()" aria-pressed="false" title="내 근무 열을 외곽선으로 강조(켬/끔)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><rect x="8" y="2.5" width="8" height="19" rx="1.5"/><path d="M3 6v12M21 6v12"/></svg>내 근무</button>
         <button class="tbl-btn" onclick="captureSchedule()" title="현재 근무표를 PNG 이미지로 저장"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="M21 15l-4.5-4.5L5 21"/></svg>이미지로 저장</button>
         <button class="tbl-btn" onclick="printSchedule()" title="근무표 인쇄(미리보기)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M6 9V3h12v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M6 14h12v7H6z"/></svg>인쇄</button>
         <button class="tbl-btn" id="tbl-sd-btn" style="display:none;" onclick="openSpecialDutyPicker()" title="특수 근무 창을 띄워 둔 채로 칸을 눌러 넣기(관리자)">특수 근무</button>
@@ -1233,7 +1234,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <div class="app-version-m" id="app-version-m"></div>
 </main>
 <!-- 빌드 버전(한 곳에서 사이드바+모바일 동시 표기): 배포 때마다 이 값만 갱신 -->
-<script>(function(){var v='v2026.11.30 12:55';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
+<script>(function(){var v='v2026.11.30 13:46';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
 
 <!-- 마스터 로그인: 페이지 맨 하단 투명 버튼(보이지 않음) -->
 
@@ -1494,7 +1495,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <script src="js/project-gantt.js?v=64b2c52b"></script>
 <script src="js/nav-admin.js?v=4d18ca03"></script>
 <script src="js/home.js?v=a7ea9eb7"></script>
-<script src="js/table-view.js?v=937b3e17"></script>
+<script src="js/table-view.js?v=22366f0a"></script>
 <script src="js/calendar.js?v=aeb8d953"></script>
 <script src="js/generation.js?v=732459bc"></script>
 <script src="js/workshop.js?v=2947114d"></script>

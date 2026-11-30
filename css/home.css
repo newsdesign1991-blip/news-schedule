@@ -84,7 +84,8 @@
 .panel-title-dot { width: 7px; height: 7px; border-radius: 50%; }
 .panel-count { font-size: 12px; color: var(--muted); background: var(--surface2); padding: 2px 8px; border-radius: 10px; }
 .panel-body { padding: 12px 16px; }
-.pj-gauge-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px 6px; padding:6px 2px 2px; }
+/* 프로젝트 현황: 한 줄 최대 4개(11-30 사용자 — 넓히면 5개가 돼 작아 보임), 넘치면 다음 줄. 좁으면 100px 기준으로 줄어듦. 게이지는 112px 그대로 */
+.pj-gauge-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(max(100px,calc((100% - 18px) / 4)),1fr)); gap:10px 6px; padding:6px 2px 2px; }
 .pj-gauge-item { text-align:center; min-width:0; }
 .pj-gauge-name { font-size:12px; font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); }
 .pj-gauge-st { font-size:10.5px; font-weight:700; }

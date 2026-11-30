@@ -184,7 +184,7 @@ async function captureSchedule() {
 // ── 근무표 저장·인쇄 공통(11-24 사용자: 창이 좁으면 찌부된 채 저장됨 / 저장한 그림을 인쇄하면 흐림 / 바로 인쇄·미리보기) ──
 // 넓은 화면에서 보는 폭: 짧은 글자 칸(근무·이름)이 칸을 안 넘는 가장 작은 폭, 지금 폭보다 작으면 지금 폭. 화면 밖 복제본으로 잼 → { w, h }
 function _tblFitWidth(t, lo) {   // t 의 폭(인라인)을 바꿔 가며 찾음, 칸 나눔은 넓은 화면처럼 fixed
-  const cells = [...t.querySelectorAll('thead th, tbody td')].filter(x => { const n = x.textContent.trim().length; return n > 0 && n <= 6; });   // 비고 같은 긴 글은 빼고
+  const cells = [...t.querySelectorAll('thead th, tbody td')].filter(x => { const n = x.textContent.trim().length; return n > 0 && n <= 6 && !x.classList.contains('pr-split'); });   // 비고 같은 긴 글은 빼고, 날짜 칸 옮겨 나눈 부서 머리(.pr-split, 넘치면 잘림)도 빼고. 외곽선(.my-col::after)은 칸 안쪽(left·right 0)이라 폭 재기에 안 걸림
   t.style.tableLayout = 'fixed';
   const fits = w => { t.style.width = t.style.minWidth = w + 'px'; return !cells.some(x => x.scrollWidth > x.clientWidth + 1); };
   let hi = 3600, w; lo = Math.max(700, Math.round(lo || 0));
@@ -217,6 +217,7 @@ function _tblPrintStyles(tableEl) {
   return { css, links };
 }
 const _TBL_PAGE_MM = 8;   // 인쇄 여백(mm, 사방)
+const _TBL_MY_INK = '#ea580c';   // 인쇄 '내 근무' 외곽선(컬러). 흑백 인쇄면 검정
 // 종이 모양 = 회사 엑셀 일정표처럼(11-24 사용자: '선이 지저분·흐리멍텅 — 엑셀처럼 가로선만, 특정 구역만 세로선, 선·글자 잘 보이게').
 // · 화면 규칙 `border: 0 solid var(--border)` 는 복사(cssText)하면 선 모양·색이 빈 값으로 빠짐 → 여기서 모양·색을 다시 줌
 // · 줄마다 얇은 검은 가로선, 칸 사이 세로선 없음, 묶음 경계(_tblPrintBlocks 의 .pr-vl)만 검은 세로선, 머리 아래·합계 위·바깥 테두리 굵게, 둥근 모서리 없음
@@ -237,6 +238,88 @@ function _tblPrintBlocks(t) {
   walk([...hr[0].cells]);
   for (let r = 1; r < hr.length; r++) walk([...hr[r].cells], occ);
   [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => walk([...tr.cells])));
+}
+// ── 내 근무 강조·날짜 칸 옮기기(11-30 사용자: '인쇄할 때 자기 근무를 외곽선으로, 근무표에서도 강조, 인쇄 때 날짜 줄을 자기 이름 바로 오른쪽으로') ──
+// 칸마다 실제 열 번호(rowspan·colspan 반영) — 머리 2줄(부서 묶음·이름)·본문 줄 모두
+function _tblGridMap(t) {
+  const map = new Map(), occ = [];
+  [...t.rows].forEach((tr, r) => {
+    const o = occ[r] || (occ[r] = new Set()); let c = 0;
+    [...tr.cells].forEach(cell => {
+      while (o.has(c)) c++;
+      map.set(cell, c);
+      const cs = cell.colSpan || 1, rs = cell.rowSpan || 1;
+      for (let d = 0; d < rs; d++) { const s = occ[r + d] || (occ[r + d] = new Set()); for (let k = 0; k < cs; k++) s.add(c + k); }
+      c += cs;
+    });
+  });
+  return map;
+}
+function _tblMyId() {   // 로그인한 직원(근무표에 있는 사람만)
+  const id = typeof currentUser !== 'undefined' && currentUser && currentUser.staffId;
+  return id && typeof staffById === 'function' && staffById(id) ? id : null;
+}
+// sid 열 칸에 외곽선 표시(.my-col, 맨 위 이름 칸 .my-col-top, 맨 아래 줄 .my-col-bot). 부서 묶음 줄은 뺌. 없으면 false
+function _tblMarkCol(t, sid) {
+  t.querySelectorAll('.my-col').forEach(c => c.classList.remove('my-col', 'my-col-top', 'my-col-bot'));
+  const th = sid && [...t.querySelectorAll('thead th.name-th')].find(x => x.dataset.sid === sid); if (!th) return false;
+  const map = _tblGridMap(t), mc = map.get(th), cells = [];
+  [...t.rows].forEach(tr => { if (tr.classList.contains('dept-row')) return; for (const c of tr.cells) if ((c.colSpan || 1) === 1 && map.get(c) === mc) { cells.push(c); break; } });
+  cells.forEach(c => c.classList.add('my-col'));
+  if (cells.length) { cells[0].classList.add('my-col-top'); cells[cells.length - 1].classList.add('my-col-bot'); }
+  return true;
+}
+// 날짜·요일 칸(맨 왼쪽 두 열)을 sid 열 바로 오른쪽으로 — 인쇄 복제본에만. 부서 묶음 머리는 그 사람 뒤에서 둘로 나눔(뒤쪽은 짧은 이름)
+function _tblMoveDate(t, sid) {
+  const th = sid && [...t.querySelectorAll('thead th.name-th')].find(x => x.dataset.sid === sid); if (!th || !t.tHead) return false;
+  const map = _tblGridMap(t), mc = map.get(th), r0 = t.tHead.rows[0];
+  const dth = r0 && r0.querySelector('th.date-th'), wth = r0 && r0.querySelector('th.dow-th');
+  if (!dth || !wth || map.get(dth) !== 0 || map.get(wth) !== 1 || mc < 2) return false;
+  const g = [...r0.cells].find(c => { const s = map.get(c); return s <= mc && mc < s + (c.colSpan || 1); });
+  if (!g || g === dth || g === wth) return false;
+  const a = mc - map.get(g) + 1, b = (g.colSpan || 1) - a;
+  const rows = [];   // 본문 줄: [날짜, 요일, 그 사람 칸] — 옮기기 전 열 번호로 찾음
+  [...t.tBodies].forEach(tb => [...tb.rows].forEach(tr => {
+    const cs = [...tr.cells], d0 = cs.find(c => map.get(c) === 0), d1 = cs.find(c => map.get(c) === 1);
+    const at = cs.find(c => { const s = map.get(c); return s <= mc && mc < s + (c.colSpan || 1); });
+    if (d0 && d1 && at && at !== d0 && at !== d1) rows.push([d0, d1, at]);
+  }));
+  if (b > 0) {   // 칸 많은 쪽에 원래 이름('CG (7명)'), 적은 쪽엔 짧은 이름('CG') — 좁으면 잘림(.pr-split)
+    const g2 = g.cloneNode(true), full = String(g.textContent || '').trim(), short = full.replace(/\s*\(.*\)\s*$/, '').trim();
+    g.colSpan = a; g2.colSpan = b; g.textContent = a >= b ? full : short; g2.textContent = a >= b ? short : full;
+    g.classList.add('pr-split'); g2.classList.add('pr-split'); g.after(g2);
+  }
+  g.after(dth, wth);
+  rows.forEach(([d0, d1, at]) => at.after(d0, d1));
+  const cols = t.querySelector('colgroup') ? [...t.querySelector('colgroup').children] : [];
+  if (cols.length > mc) cols[mc].after(cols[0], cols[1]);
+  return true;
+}
+// 근무표 화면: 내 근무 강조 켬/끔(이 기기에 기억)
+const _TBL_MYHL_KEY = 'nd_tbl_myhl';
+function _tblMyHlOn() { try { return localStorage.getItem(_TBL_MYHL_KEY) === '1'; } catch (e) { return false; } }
+function _tblApplyMyHl() {
+  const me = _tblMyId(), on = !!me && _tblMyHlOn(), b = document.getElementById('tbl-my-btn'), t = document.getElementById('excel-table');
+  if (b) { b.style.display = me ? '' : 'none'; b.setAttribute('aria-pressed', String(on)); }
+  if (t) { if (on) _tblMarkCol(t, me); else t.querySelectorAll('.my-col').forEach(c => c.classList.remove('my-col', 'my-col-top', 'my-col-bot')); }
+}
+function tblToggleMyHl() {
+  const on = !_tblMyHlOn();
+  try { localStorage.setItem(_TBL_MYHL_KEY, on ? '1' : '0'); } catch (e) {}
+  _tblApplyMyHl();
+  if (on && _tblMyId()) {   // 내 열이 화면 밖이면 보이게 옆으로
+    const c = document.querySelector('#excel-table thead th.my-col'), w = c && c.closest('.excel-wrap');
+    if (w) { const wr = w.getBoundingClientRect(), r = c.getBoundingClientRect(), lead = 90; if (r.left < wr.left + lead || r.right > wr.right) w.scrollBy({ left: r.left - wr.left - wr.width / 2 + r.width / 2, behavior: 'smooth' }); }
+  }
+}
+// 인쇄 복제본: 고른 사람 강조·날짜 칸 옮김 + 묶음 경계 세로선. tc 는 글자색을 박은 원본(그대로 둠)
+function _tblPrintVariant(tc, o) {
+  const t = tc.cloneNode(true);
+  t.querySelectorAll('.my-col').forEach(c => c.classList.remove('my-col', 'my-col-top', 'my-col-bot'));
+  if (o.who && o.dateMe) _tblMoveDate(t, o.who);
+  if (o.who && o.hl) _tblMarkCol(t, o.who);
+  _tblPrintBlocks(t);
+  return t.outerHTML;
 }
 // 글자색·굵기(인쇄 문서 안 밝은 화면에서 잰 색 기준 — 다크 화면에서 눌러도 같게): src = 인쇄 문서 칸들, dst = 같은 순서의 복제본 칸들
 //   글자를 직접 가진 요소만. 흰 글자(색 칸 위 당직·조근) = 굵게 그대로 / 회색·검정 계열 = 검정('-' 만 연회색) / 색 글자 = 같은 색상, 채도↑·밝기↓
@@ -278,6 +361,12 @@ ${_TBL_FLAT_CSS}#excel-table{max-width:none!important}
 ${_TBL_PRINT_LINES}
 ${wCss}
 ${o.rh ? `#excel-table tbody td{height:${o.rh}px!important}` : ''}
+:root{--pr-my:${o.myc || _TBL_MY_INK}}
+#excel-table th.pr-split{overflow:hidden!important;text-overflow:ellipsis!important}
+#excel-table td.my-col,#excel-table th.my-col{position:relative!important}
+#excel-table .my-col::after{content:''!important;position:absolute!important;top:-1px!important;bottom:-1px!important;left:0!important;right:0!important;border:0 solid var(--pr-my)!important;border-left-width:3px!important;border-right-width:3px!important;pointer-events:none;z-index:3!important}
+#excel-table .my-col-top::after{top:0!important;border-top-width:3px!important}
+#excel-table .my-col-bot::after{bottom:0!important;border-bottom-width:3px!important}
 </style></head><body><div class="pr-fit"><div class="pr-box"><div class="pr-title"><b>${esc(o.title)}</b><span>${esc(o.sub)}</span></div><div class="excel-wrap">${o.table}</div></div></div></body></html>`;
 }
 // 인쇄 미리보기(CG배정 인쇄 창과 같은 모양 .cpv-*): 왼쪽 종이(A4·A3) 한 장 미리보기 / 오른쪽 프린터·매수·방향·색 + [인쇄].
@@ -296,8 +385,11 @@ async function printSchedule() {
   tc.querySelectorAll('.today-row').forEach(r => r.classList.remove('today-row'));   // 종이엔 '오늘' 표시 빼기
   tc.querySelectorAll('.col-hl').forEach(r => r.classList.remove('col-hl'));
   tc.querySelectorAll('*').forEach(e => [...e.attributes].forEach(a => { if (/^on/i.test(a.name)) e.removeAttribute(a.name); }));   // 누르기 동작 빼기(인쇄 문서엔 스크립트 없음)
-  _tblPrintBlocks(tc);   // 묶음 경계 세로선 자리
+  // 묶음 경계 세로선·내 근무 강조·날짜 칸 옮기기는 build 마다 _tblPrintVariant 로(tc 는 글자색만 박아 둠)
   const base = { css, links, table: tc.outerHTML, title, sub };
+  // 내 근무(11-30): 사람(기본 = 로그인한 나) · 외곽선 강조 · 날짜 칸(맨 왼쪽 / 그 사람 이름 바로 오른쪽)
+  const people = [...tc.querySelectorAll('thead th.name-th')].map(th => ({ id: th.dataset.sid, name: th.textContent.trim() })).filter(p => p.id);
+  const me = _tblMyId(), escH = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   let W = 0;   // 표 폭 — 인쇄 문서 안에서 한 번 잼(_tblFitWidth)
   const el = document.createElement('div'); el.id = 'tbl-pv'; el.className = 'cpv-pop';
   el.innerHTML = `<div class="cpv-card" role="dialog" aria-modal="true" aria-label="근무표 인쇄">
@@ -310,6 +402,10 @@ async function printSchedule() {
         <div class="cpv-f"><span>용지</span><div class="cpv-seg" id="tpv-paper"><button type="button" data-v="A4">A4</button><button type="button" data-v="A3">A3</button></div></div>
         <div class="cpv-f"><span>방향</span><div class="cpv-seg" id="tpv-orient"><button type="button" data-v="l">가로</button><button type="button" data-v="p">세로</button></div></div>
         <div class="cpv-f"><span>색</span><div class="cpv-seg" id="tpv-color"><button type="button" data-v="c">컬러</button><button type="button" data-v="m">흑백</button></div></div>
+        <p class="cpv-sec">내 근무 <small>고른 사람 열을 외곽선으로 강조하고, 날짜 칸을 그 이름 바로 오른쪽으로 옮길 수 있어요</small></p>
+        <label class="cpv-f"><span>사람</span><select id="tpv-who"><option value="">없음</option>${people.map(p => `<option value="${escH(p.id)}">${escH(p.name)}${p.id === me ? ' (나)' : ''}</option>`).join('')}</select></label>
+        <div class="cpv-f"><span>외곽선 강조</span><div class="cpv-seg" id="tpv-hl"><button type="button" data-v="1">켬</button><button type="button" data-v="0">끔</button></div></div>
+        <div class="cpv-f"><span>날짜 칸</span><div class="cpv-seg" id="tpv-date"><button type="button" data-v="l">맨 왼쪽</button><button type="button" data-v="me">이름 오른쪽</button></div></div>
         <p class="cpv-note">표를 글자 그대로 고른 용지 한 장에 맞춰 찍어요(그림으로 저장해 찍는 것보다 선명해요). 고른 프린터·설정은 다음에도 그대로예요.</p>
       </div>
       <p class="cpv-st" id="tpv-st" role="status"></p>
@@ -317,8 +413,12 @@ async function printSchedule() {
     </aside></div>`;
   document.body.appendChild(el);
   const $ = s => el.querySelector(s), measure = $('#tpv-measure');
-  const st = { land: pref.landscape !== false, color: pref.color !== false, a3: pref.paper === 'A3' };
+  const st = { land: pref.landscape !== false, color: pref.color !== false, a3: pref.paper === 'A3',
+    who: me && people.some(p => p.id === me) ? me : '', hl: pref.myhl !== false, dateMe: pref.datePos === 'me' };
   const paper = () => (st.a3 ? 'A3' : 'A4');
+  const myc = () => (st.color ? _TBL_MY_INK : '#000');   // 흑백이면 외곽선도 검정(회색으로 흐려지지 않게)
+  const variant = () => ({ ...base, table: _tblPrintVariant(tc, st), myc: myc() });
+  $('#tpv-who').value = st.who;
   let html = '', gen = 0, frame = null, sheet = null, inked = Promise.resolve();
   const close = () => { gen++; el.remove(); document.removeEventListener('keydown', onKey, true); removeEventListener('resize', scale); };
   const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
@@ -351,23 +451,25 @@ async function printSchedule() {
     $('#tpv-orient').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'l') === st.land)));
     $('#tpv-color').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.v === 'c') === st.color)));
     $('#tpv-paper').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === paper())));
+    $('#tpv-hl').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === '1') === st.hl)); b.disabled = !st.who; });
+    $('#tpv-date').querySelectorAll('button').forEach(b => { b.setAttribute('aria-pressed', String((b.dataset.v === 'me') === st.dateMe)); b.disabled = !st.who; });
     $('#tpv-size').textContent = paper() + ' 1장';
     $('#tpv-st').textContent = st.a3 && !a3ok ? 'A3로 바로 인쇄는 근무표 앱 1.5.3부터 돼요. 앱을 업데이트해 주세요.' : '';
-    if (frame) frame.classList.toggle('mono', !st.color);
+    if (frame) { frame.classList.toggle('mono', !st.color); try { frame.contentDocument.documentElement.style.setProperty('--pr-my', myc()); } catch (e) {} }
   };
   const build = async () => {
     const my = ++gen, go = $('.cpv-go'); go.disabled = true;
     await inked; if (my !== gen) return;
-    const { pw, ph, m, aw, ah } = dims();
-    let rh = 0, r = await measureBox(_tblPrintHtml({ ...base, W, K: 1, rh: 0, land: st.land, paper: paper() }), aw);
+    const { pw, ph, m, aw, ah } = dims(), vb = variant();
+    let rh = 0, r = await measureBox(_tblPrintHtml({ ...vb, W, K: 1, rh: 0, land: st.land, paper: paper() }), aw);
     if (my !== gen) return;
     const kw = aw / (W + 6);
     if (r.h * kw > ah && r.n) {   // 높이가 넘치면 칸 높이(28px)부터 줄임
       rh = Math.max(20, Math.floor(28 - (r.h - ah / kw) / r.n));
-      r = await measureBox(_tblPrintHtml({ ...base, W, K: 1, rh, land: st.land, paper: paper() }), aw); if (my !== gen) return;
+      r = await measureBox(_tblPrintHtml({ ...vb, W, K: 1, rh, land: st.land, paper: paper() }), aw); if (my !== gen) return;
     }
     const K = Math.floor(Math.min(kw, ah / Math.max(1, r.h + 4)) * 0.985 * 1000) / 1000;
-    html = _tblPrintHtml({ ...base, W, K, H: r.h, rh, land: st.land, paper: paper() });
+    html = _tblPrintHtml({ ...vb, W, K, H: r.h, rh, land: st.land, paper: paper() });
     const host = $('#tpv-sheets'); host.innerHTML = '';
     sheet = document.createElement('div'); sheet.className = 'cpv-sheet'; sheet.style.width = pw + 'px'; sheet.style.height = ph + 'px';
     frame = document.createElement('iframe'); frame.setAttribute('sandbox', 'allow-same-origin allow-modals'); frame.title = '인쇄 미리보기';
@@ -380,6 +482,12 @@ async function printSchedule() {
     if (id === '#tpv-paper') { const v = b.dataset.v === 'A3'; if (v === st.a3) return; st.a3 = v; paint(); build(); }
     else if (id === '#tpv-orient') { const v = b.dataset.v === 'l'; if (v === st.land) return; st.land = v; build(); }
     else { st.color = b.dataset.v === 'c'; paint(); }
+  }));
+  // 내 근무: 강조는 칸 크기가 안 바뀌지만 다시 그림(같은 길), 날짜 칸 옮기기는 열 순서가 바뀜
+  $('#tpv-who').addEventListener('change', e => { st.who = e.target.value; paint(); build(); });
+  [['#tpv-hl', 'hl', v => v === '1'], ['#tpv-date', 'dateMe', v => v === 'me']].forEach(([id, k, f]) => $(id).addEventListener('click', e => {
+    const b = e.target.closest('button[data-v]'); if (!b || b.disabled) return;
+    const v = f(b.dataset.v); if (v === st[k]) return; st[k] = v; paint(); build();
   }));
   addEventListener('resize', scale);
   // 글자색·굵기 한 번(인쇄 문서에서 밝은 화면 색을 재서 복제본에 박음 → base.table 바꾼 뒤 폭·배율 재기)
@@ -408,10 +516,11 @@ async function printSchedule() {
     if (!html) return;
     if (st.a3 && !a3ok) { paint(); return; }
     const o = { deviceName: sel.value, copies: Math.min(Math.max(Number($('#tpv-copies').value) || 1, 1), 50), landscape: st.land, color: st.color, duplex: false, pageSize: paper() };
-    try { localStorage.setItem('nd_tbl_print', JSON.stringify({ device: o.deviceName, copies: o.copies, landscape: o.landscape, color: o.color, paper: o.pageSize })); } catch (e) {}
+    try { localStorage.setItem('nd_tbl_print', JSON.stringify({ device: o.deviceName, copies: o.copies, landscape: o.landscape, color: o.color, paper: o.pageSize, myhl: st.hl, datePos: st.dateMe ? 'me' : 'left' })); } catch (e) {}
     if (!canApp) { try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (e) { toast('인쇄하지 못했어요.', 'error'); } return; }
     $('#tpv-st').textContent = '';
-    const r = await ndPrintSend(el, () => window.ndApp.printHtml(Object.assign({ html }, o)));   // 진행 막대(js/cg-assign.js)
+    const out = html.replace(/:root\{--pr-my:[^}]*\}/, ':root{--pr-my:' + myc() + '}');   // 미리보기 뒤 색만 바꿨으면 외곽선 색도
+    const r = await ndPrintSend(el, () => window.ndApp.printHtml(Object.assign({ html: out }, o)));   // 진행 막대(js/cg-assign.js)
     if (r && r.ok) { if (el.isConnected) { close(); toast('인쇄를 보냈어요.', 'success'); } }   // 보내는 중에 닫았으면 조용히(인쇄는 계속)
     else if (!el.isConnected) toast('인쇄하지 못했어요' + (r && r.error ? ': ' + r.error : '.'), 'error');
     else $('#tpv-st').textContent = (r && r.error) || '인쇄하지 못했어요.';
@@ -864,6 +973,7 @@ function renderTable() {
     document.getElementById('excel-tbody').innerHTML=`<tr><td colspan="5" style="padding:40px;text-align:center;color:var(--muted);">직원을 먼저 등록해 주세요.</td></tr>`;
   }
   if (typeof _tblFitHeight === 'function') _tblFitHeight();   // 모바일: 표 칸을 하단 메뉴 위까지 딱 맞춤(테스트는 renderTable 만 잘라 씀)
+  if (typeof _tblApplyMyHl === 'function') _tblApplyMyHl();   // 내 근무 외곽선 강조(11-30, 켰을 때만)
 }
 
 // 모바일: 근무표 표 칸 높이를 화면에 딱 맞춤(위 = 표 칸 시작, 아래 = 하단 메뉴 바로 위) → 화면 전체는 안 움직이고 표 칸만 스크롤
