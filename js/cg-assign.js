@@ -762,6 +762,7 @@ function _cgaDemo() {
     { requester: A.rptr, requesterDept: '사회부', title: `${A.rptr} 8리 CG 3컷 [시험]`, reqCnt: 3, pgm: pg },
     { requester: '시험요청', requesterDept: '정치부', title: `${B.rptr} 8리 CG [시험] — 요청자와 리포트 기자가 달라도 제목 앞 이름으로 찾아요`, reqCnt: 1, pgm: pg },
     { requester: C.rptr, requesterDept: '경제부', title: `${C.rptr} 8리 그래픽 [시험]`, reqCnt: 1, pgm: pg },
+    { requester: '편집제작부', requesterDept: '뉴스브리핑', title: '[시험] 뉴스브리핑 DID 의뢰 (VW 의뢰)', reqCnt: 1, pgm: 53 },   // VW 쪽 의뢰(12-01 사용자 — 뉴스브리핑 편집부 DID 의뢰가 그런 것)
   ];
   window._cgaFakeRows = [];
   _cgaDemoT.forEach(clearTimeout);
@@ -784,6 +785,19 @@ function _cgaDemo() {
     window._cgaFakeUp = { [base - 9]: [{ name: '[시험] 결과 영상.mxf', path: '', demo: true }] };
     _cgaPaint(); setTimeout(_cgaShotWarm, 1200);
   }, tJob + 4000));
+  // VW 의뢰 시험(12-01 사용자): 오늘 VW·조근 부서 사람(CG 근무자 목록에 없는) 두 명에게 뉴스브리핑 DID 의뢰가 배정된 모양 → 당직 줄 위 'VW' 줄에 따로 보임
+  const vwDs = _cgaToday(), vwE = (data.schedule && data.schedule[vwDs]) || {}, vwToday = new Set([...((vwE.vw && vwE.vw.workers) || []), vwE.vw && vwE.vw.desk].filter(Boolean));
+  const vwOf = s => { const d = String((typeof deptOn === 'function' ? deptOn(s, vwDs) : s.dept) || '').toUpperCase(); return d === 'VW' || d === '조근'; };
+  const inCg = new Set(_cgaPeople(vwDs).map(p => p.name));
+  const vwPeople = (data.staff || []).filter(s => s.active !== false && vwOf(s) && !inCg.has(s.name)).sort((a, b) => vwToday.has(b.id) - vwToday.has(a.id)).slice(0, 2);
+  [['[시험] 뉴브A DID 무빙 2컷 (VW 의뢰)', 2], ['[시험] 뉴스브리핑 주요뉴스 DID 의뢰 (VW 의뢰)', 1]].forEach(([title, reqCnt], k) => {
+    const p = vwPeople[k]; if (!p) return;
+    _cgaDemoT.push(setTimeout(() => {
+      if (!Array.isArray(window._cgaFakeRows)) return;
+      window._cgaFakeRows.push({ id: base - 20 - k, status: '0002', inputAt: _cgmNow(), assignAt: _cgmNow(), designer: p.name, demo: true, requester: '편집제작부', requesterDept: '뉴스브리핑', title, reqCnt, pgm: 53, content: '<p><b>(시험 의뢰)</b> VW 부서 사람에게 배정된 VW 의뢰 모양이에요(당직 줄 위 VW 줄).</p>' });
+      _cgaDemoApply();
+    }, tJob + 6000 + k * 2600));
+  });
   _cgaDemoT.push(setTimeout(_cgaDemoEnd, 10 * 60e3));
   window._cgaFakeRows.push({ id: base, status: '0004', demo: true, title: '', designer: '' });   // 시험 중 표시용(목록·카드엔 안 나옴: 완료·디자이너 없음)
   _cgaDemoBtn(); _cgaPaint();
@@ -942,10 +956,15 @@ function _cgaPaint() {
       <div class="cga-top"><div class="cga-nm"><b>${_cgaEsc(p.name)}</b><span class="cga-tag${p.extra ? ' x' : ''}">${_cgaEsc(p.tag || 'CG')}</span></div></div>
       <div class="cga-cbody">${body}</div>` };
   };
-  const cards = [...work, ...idle].map(card);
+  // VW 부서 사람(12-01 사용자 — VW 의뢰가 이리로 들어와 작업 중으로 끼어 보임): 오늘 CG 근무자 목록엔 없고 작업이 생겨 들어온 사람(extra) 중 그날 부서가 VW·조근이면
+  // 당직 줄 위에 'VW' 선을 긋고 따로. 일이 끝나 빠지면 선도 같이 없어짐
+  const vwSide = p => { const st = p.id ? staffById(p.id) : (data.staff || []).find(x => x.name === p.name); const dp = String((st && (typeof deptOn === 'function' ? deptOn(st, ds) : st.dept)) || '').toUpperCase(); return dp === 'VW' || dp === '조근'; };
+  const vwWork = work.filter(p => p.extra && vwSide(p)), mainWork = work.filter(p => !vwWork.includes(p));
+  const cards = [...mainWork, ...idle].map(card);
   if (_cgaFreeze) { const ord = new Map([...grid.children].map((e, i) => [e.dataset.k, i])), at = c => (ord.has(c.key) ? ord.get(c.key) : 1e9); cards.sort((a, b) => at(a) - at(b)); }   // 배정 물결 동안엔 자리 그대로(_cgaAssignFx)
   if (!cards.length) cards.push({ key: 'empty', cls: 'cga-empty', html: '오늘 근무표에 CG 근무자가 없어요.' });
-  const djCards = dj.length ? [{ key: 'sep:danjik', cls: 'cga-sep', attrs: { role: 'separator' }, html: '<span>당직</span>' }, ...dj.map(card)] : [];   // 선 하나 + 당직자 카드(배정도 똑같이) — 오른쪽 맨 아래(#cga-dj)
+  const djCards = [...(vwWork.length ? [{ key: 'sep:vw', cls: 'cga-sep', attrs: { role: 'separator' }, html: '<span>VW</span>' }, ...vwWork.map(card)] : []),
+    ...(dj.length ? [{ key: 'sep:danjik', cls: 'cga-sep', attrs: { role: 'separator' }, html: '<span>당직</span>' }, ...dj.map(card)] : [])];   // 선 하나 + 당직자 카드(배정도 똑같이) — 오른쪽 맨 아래(#cga-dj), VW 사람은 그 위
   const firstPaint = _cgaFirstPaint && loaded; if (loaded) _cgaFirstPaint = false;
   const cardIn = (el, i) => el.animate([{ opacity: 0, transform: 'translateY(10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 460, delay: firstPaint ? i * 35 : 0, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
   _cgaKeyed(grid, cards, cardIn);
