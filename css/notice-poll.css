@@ -137,6 +137,9 @@
 .poll-choice:active { transform: scale(.98); }
 .poll-edit-btn { margin-top: 12px; width: 100%; padding: 11px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface2); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .poll-edit-btn:hover { background: var(--border); color: var(--text); }
+.poll-edit-row { display: flex; gap: 8px; }   /* 답변 수정 · 투표 취소(12-01) 나란히 */
+.poll-edit-row .poll-edit-btn { flex: 1; }
+.poll-edit-btn.poll-unvote-btn:hover { background: rgba(224,72,60,.1); border-color: rgba(224,72,60,.35); color: #e0483c; }
 .poll-body { position: relative; }
 .poll-body.poll-swap-out { filter: blur(7px); opacity: 0; transform: scale(.98); transition: filter .2s ease, opacity .2s ease, transform .2s ease; }
 @keyframes pollSwapIn { from { filter: blur(9px); opacity: 0; transform: scale(.98); } to { filter: blur(0); opacity: 1; transform: none; } }

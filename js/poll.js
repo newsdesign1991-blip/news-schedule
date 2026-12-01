@@ -102,7 +102,8 @@ function _pollResultsHtml(p){
       <div class="poll-bar"><div class="poll-bar-fill" data-w="${pct}" style="width:${pct}%;background:${c};"></div></div>
     </div>`;
   }).join('');
-  return `<div class="poll-opts">${bars}</div>${ended?'':`<button class="poll-edit-btn" onclick="_pollEditAnswer('${p.id}')">답변 수정</button>`}`;
+  // 답변 수정 · 투표 취소(12-01 사용자 '변경만 되고 취소는 왜 안 됨') — 내가 투표한 진행 중 투표만
+  return `<div class="poll-opts">${bars}</div>${ended||myVote===undefined?'':`<div class="poll-edit-row"><button class="poll-edit-btn" onclick="_pollEditAnswer('${p.id}')">답변 수정</button><button class="poll-edit-btn poll-unvote-btn" onclick="_pollUnvote('${p.id}')">투표 취소</button></div>`}`;
 }
 function _pollBodyHtml(p){ return _pollState(p)==='results' ? _pollResultsHtml(p) : _pollChoicesHtml(p); }
 function _pollSwapBody(pollId, toResults){
@@ -204,6 +205,23 @@ function _pollVote(pollId, optIdx){
       if(ok==='gone'){ toast('이미 삭제된 투표예요.','error'); renderPolls(); } else if(ok) _pollRefreshResults(pollId); });
 }
 
+// 투표 취소(12-01): 내 표만 지움 → 다시 고르는 화면으로. 서버 최신본에서 내 표만 빼서 저장(_pollCommit, 동시 저장 안전). 못 하면 되돌림
+function _pollUnvote(pollId){
+  if(!currentUser||!currentUser.staffId) return;
+  const p=(data.polls||[]).find(x=>x.id===pollId); if(!p) return;
+  if(_pollEnded(p)){ toast('종료된 투표입니다.','error'); return; }
+  const myId=currentUser.staffId, prev=(p.votes||{})[myId]; if(prev===undefined) return;
+  delete p.votes[myId];
+  if(window._pollEdit) delete window._pollEdit[pollId];
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(data)); }catch(e){}
+  _pollSwapBody(pollId, false);   // 그래프 → 다시 고르는 버튼
+  _pollCommit((polls)=>{ const q=polls.find(x=>x.id===pollId); if(!q) return false; if(q.votes) delete q.votes[myId]; })
+    .then(ok=>{
+      if(ok==='gone'){ toast('이미 삭제된 투표예요.','error'); renderPolls(); return; }
+      if(!ok){ const q=(data.polls||[]).find(x=>x.id===pollId); if(q){ if(!q.votes) q.votes={}; q.votes[myId]=prev; } toast('투표를 취소하지 못했어요. 다시 해 주세요.','error'); renderPolls(); return; }
+      toast('투표를 취소했어요.','success');
+    });
+}
 // 지워진 투표: 그 투표의 '자세히 보기'가 열려 있을 때만 닫고(그사이 연 다른 창은 그대로) 홈 카드 다시 그림
 function _pollGoneClose(pollId){ if(window._pollDetailId===pollId) closePollModal(); renderPolls(); }
 // 댓글(js/nd-comments.js): 내 화면에 먼저 보이고 → 서버 최신본에 이 댓글만 넣거나 뺌(_pollCommit, 동시 저장 안전).
