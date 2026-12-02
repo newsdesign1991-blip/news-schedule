@@ -958,7 +958,9 @@ function _cgaPaint() {
   };
   // VW 부서 사람(12-01 사용자 — VW 의뢰가 이리로 들어와 작업 중으로 끼어 보임): 오늘 CG 근무자 목록엔 없고 작업이 생겨 들어온 사람(extra) 중 그날 부서가 VW·조근이면
   // 당직 줄 위에 'VW' 선을 긋고 따로. 일이 끝나 빠지면 선도 같이 없어짐
-  const vwSide = p => { const st = p.id ? staffById(p.id) : (data.staff || []).find(x => x.name === p.name); const dp = String((st && (typeof deptOn === 'function' ? deptOn(st, ds) : st.dept)) || '').toUpperCase(); return dp === 'VW' || dp === '조근'; };
+  // 12-02 사용자(김예지 'VW②' 가 VW 의뢰를 하는데 위에 끼어 있음): 부서가 VW 가 아니어도 그날 칸이 VW·VW②·VW데·VW대체·조근이면 VW 쪽. 반대로 VW 부서라도 그날 'CG대체' 등 CG 일이면 위에 그대로
+  const vwSide = p => { const tg = String(p.tag || '').toUpperCase(); if (/^(VW|조근)/.test(tg)) return true; if (/^CG/.test(tg)) return false;
+    const st = p.id ? staffById(p.id) : (data.staff || []).find(x => x.name === p.name); const dp = String((st && (typeof deptOn === 'function' ? deptOn(st, ds) : st.dept)) || '').toUpperCase(); return dp === 'VW' || dp === '조근'; };
   const vwWork = work.filter(p => p.extra && vwSide(p)), mainWork = work.filter(p => !vwWork.includes(p));
   const cards = [...mainWork, ...idle].map(card);
   if (_cgaFreeze) { const ord = new Map([...grid.children].map((e, i) => [e.dataset.k, i])), at = c => (ord.has(c.key) ? ord.get(c.key) : 1e9); cards.sort((a, b) => at(a) - at(b)); }   // 배정 물결 동안엔 자리 그대로(_cgaAssignFx)
