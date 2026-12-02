@@ -34,6 +34,7 @@ function _htVisualOrder(mode) {
     .sort((a, b) => a.o - b.o || a.p - b.p).map((x) => x.k);
 }
 function _htSetOrders(mode, order) {
+  if (mode === 'm') order = ['polls', ...order.filter((k) => k !== 'polls')];   // 휴대폰: 투표는 늘 맨 위(12-02 사용자 — 다른 카드를 옮겨 두면 투표가 맨 아래로 가 있는 줄 몰랐음). 저장된 순서는 그대로
   const vh = document.getElementById('view-home'), tiles = _htTiles(mode), idx = new Map(order.map((k, i) => [k, i]));
   vh.classList.add('hk-custom'); vh.classList.toggle('hk-flat', mode === 'm');
   tiles.forEach((t, i) => { t.el.dataset.hk = t.key; t.el.style.order = String(idx.has(t.key) ? idx.get(t.key) : 500 + i); });

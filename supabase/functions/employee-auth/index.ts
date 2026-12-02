@@ -10,7 +10,9 @@ async function account(id:string){
  const {error}=await sb.from('nd_employee_accounts').upsert({staff_id:id},{onConflict:'staff_id',ignoreDuplicates:true});if(error)throw error;
  const q=await sb.from('nd_employee_accounts').select('*').eq('staff_id',id).single();if(q.error)throw q.error;return q.data;
 }
-async function issue(a:any,person:any){const token=crypto.randomUUID()+crypto.randomUUID();const {error}=await sb.from('nd_employee_sessions').insert({token_hash:await hash(token),staff_id:a.staff_id,version:a.version,expires_at:new Date(Date.now()+30*86400000).toISOString()});if(error)throw error;return {user:{staffId:person.id,name:person.name,authToken:token},mustChange:a.must_change}}
+// 로그인 유지(12-02): 전엔 로그인 30일 뒤 무조건 끝나 쓰던 휴대폰도 매달 튕겼음(사용자) → 90일, 앱을 쓰면('session' 확인) 남은 기간이 60일 아래일 때 다시 90일로(한 달에 한 번꼴만 씀)
+const SESSION_DAYS=90,RENEW_BELOW_DAYS=60;
+async function issue(a:any,person:any){const token=crypto.randomUUID()+crypto.randomUUID();const {error}=await sb.from('nd_employee_sessions').insert({token_hash:await hash(token),staff_id:a.staff_id,version:a.version,expires_at:new Date(Date.now()+SESSION_DAYS*86400000).toISOString()});if(error)throw error;return {user:{staffId:person.id,name:person.name,authToken:token},mustChange:a.must_change}}
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
  if(req.method!=='POST')return reply({error:'지원하지 않는 요청입니다.'},405);
@@ -49,12 +51,21 @@ Deno.serve(async req=>{
   const person=people.find((s:any)=>s.id===session.staff_id),a=await account(session.staff_id);
   if(!person||session.version!==a.version)return reply({error:'비밀번호가 초기화되었거나 변경되었습니다. 다시 로그인해 주세요.'},401);
   if(b.action==='logout'){const {error}=await sb.from('nd_employee_sessions').delete().eq('token_hash',tokenHash);if(error)throw error;return reply({ok:true})}
-  if(b.action==='session')return reply({user:{staffId:person.id,name:person.name},mustChange:a.must_change});
+  if(b.action==='session'){
+   if(Date.parse(session.expires_at)-Date.now()<RENEW_BELOW_DAYS*86400000){const {error}=await sb.from('nd_employee_sessions').update({expires_at:new Date(Date.now()+SESSION_DAYS*86400000).toISOString()}).eq('token_hash',tokenHash);if(error)console.warn('session renew',error.message)}   // 못 늘려도 로그인은 그대로
+   return reply({user:{staffId:person.id,name:person.name},mustChange:a.must_change});
+  }
   if(b.action==='change'){
    if(!/^\d{6}$/.test(String(b.pin||''))||b.pin==='000000')throw Error('000000을 제외한 숫자 6자리로 설정해 주세요.');
    if(!a.must_change&&b.currentPin!==a.pin)throw Error('현재 비밀번호가 일치하지 않습니다.');
-   const {data:version,error}=await sb.rpc('nd_employee_pin_change',{p_staff:person.id,p_version:a.version,p_pin:b.pin,p_reset:false});if(error)throw error;
-   return reply(await issue({...a,version,must_change:false},person));
+   // 다른 기기 로그인은 그대로(12-02 사용자 '휴대폰이 일주일도 안 돼 또 튕김'): 전엔 nd_employee_pin_change 가 그 사람의 모든 로그인을 지워,
+   // PC 에서 새 비밀번호를 정하면 휴대폰이 다음에 열 때 튕겼음 → 번호만 바꾸고(같은 버전 확인), 남은 로그인은 새 버전으로 따라감. 관리자 초기화(reset)는 그대로 모두 끊음
+   const {data:upd,error}=await sb.from('nd_employee_accounts').update({pin:b.pin,must_change:false,version:a.version+1,updated_at:new Date().toISOString()}).eq('staff_id',person.id).eq('version',a.version).select('version').maybeSingle();if(error)throw error;
+   if(!upd)throw Error('계정이 변경되었습니다. 다시 로그인해 주세요.');
+   const {error:sErr}=await sb.from('nd_employee_sessions').update({version:upd.version}).eq('staff_id',person.id);if(sErr)console.warn('session follow',sErr.message);
+   const out=await issue({...a,version:upd.version,must_change:false},person);
+   await sb.from('nd_employee_sessions').delete().eq('token_hash',tokenHash);   // 이 기기의 옛 표는 새 표로 바뀌니 지움
+   return reply(out);
   }
   if(a.must_change)return reply({error:'비밀번호를 먼저 변경해 주세요.'},403);
   const pass=btoa(String(b.adminPassword||''));
