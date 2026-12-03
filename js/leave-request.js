@@ -25,8 +25,10 @@ function renderLeaveReqView() {
 
   // 마감일 배너 (사용자 화면 가장 위)
   let deadlineBanner = '';
-  if (prep) {
-    deadlineBanner = isAdmin ? `<div class="lr-prep-banner"><b>OPEN 전 준비 중</b><span>직원들에겐 아직 안 보여요. 이름이나 칸을 눌러 미리 휴가를 넣어 둘 수 있어요.</span></div>` : '';
+  if (isAdmin) {
+    // 관리자는 아래 상태 줄(열림·닫힘)이 대신함 — 같은 말 두 번 안 함
+  } else if (prep) {
+    deadlineBanner = '';
   } else if (isOpen && dl) {
     deadlineBanner = `<div style="display:flex;align-items:center;gap:9px;background:rgba(16,185,129,.09);border:1px solid rgba(16,185,129,.28);border-radius:15px;padding:13px 17px;margin-bottom:14px;font-size:13.5px;font-weight:700;color:#0e9f6e;">📅 휴가 신청 마감: ${_fmtLrDeadline(dl)} 까지</div>`;
   } else if (!isOpen && (hasEntries || dl)) {
@@ -37,7 +39,18 @@ function renderLeaveReqView() {
   // 관리자 컨트롤
   let adminCtrl = '';
   if (isAdmin) {
+    // 지금 상태를 맨 위에 크게(12-03 사용자: 마감 지나 저절로 닫힌 걸 '열기 버튼'만 보고 몰랐음). 아래 OPEN/CLOSE 는 '할 일' 단추
+    const dlTxt = dl ? _fmtLrDeadline(dl) : '';
+    const dlPast = !!dl && Date.now() >= new Date(dl).getTime();
+    const rng = rs && re ? `${rs} ~ ${re}` : '';
+    let stCls, stPill, stDesc;
+    if (isOpen) { stCls='on'; stPill='신청 열림'; stDesc=`${rng} · ${dl?`<b>${dlTxt}</b>까지 직원들이 신청할 수 있어요`:'마감 없음 — CLOSE 를 누를 때까지 신청할 수 있어요'}`; }
+    else if (prep) { stCls='prep'; stPill='OPEN 전 준비'; stDesc=`${rng} · 직원들에겐 아직 안 보여요. 이름이나 칸을 눌러 미리 휴가를 넣어 두고 OPEN 을 누르세요`; }
+    else if (dlPast && rng) { stCls='off'; stPill='닫힘 · 마감 지남'; stDesc=`${rng} · 마감 <b>${dlTxt}</b>이 지나 자동으로 닫혔어요. 다시 받으려면 기간·마감을 새로 고르고 OPEN`; }
+    else if (rng) { stCls='off'; stPill='닫힘'; stDesc=`${rng} · CLOSE 로 닫혀 있어요. 다시 열려면 OPEN`; }
+    else { stCls='off'; stPill='닫힘'; stDesc='신청 기간을 고르면 OPEN 전에 미리 휴가를 넣어 둘 수 있어요'; }
     adminCtrl = `<div style="background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;">
+      <div class="lr-adm-head"><span class="lr-adm-pill ${stCls}"><i aria-hidden="true"></i>${stPill}</span><span class="lr-adm-desc">${stDesc}</span></div>
       <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
         <div class="form-group" style="margin:0;"><label class="form-label">신청 기간</label>
           <div style="display:flex;align-items:center;gap:6px;">
@@ -50,9 +63,6 @@ function renderLeaveReqView() {
         <button type="button" class="lr-adm-btn ${isOpen?'close':'open'}" onclick="toggleLeaveReq()">${isOpen?LR_IC_STOP+'CLOSE':LR_IC_PLAY+'OPEN'}</button>
         <button type="button" class="lr-adm-btn ghost" onclick="importLeaveReq()">${LR_IC_IMPORT}근무표로 가져오기</button>
         ${isOpen?`<button type="button" class="lr-adm-btn soft" onclick="sendLeaveReqNotice()">${LR_IC_BELL}신청 알림 보내기</button>`:''}
-      </div>
-      <div class="lr-adm-state${isOpen?' on':prep?' prep':''}"><i aria-hidden="true"></i>
-        ${isOpen?`신청 진행 중: ${rs} ~ ${re}${dl?` · 마감 ${_fmtLrDeadline(dl)}`:''}`:prep?`OPEN 전 준비 중: ${rs} ~ ${re}${dl?` · 마감 ${_fmtLrDeadline(dl)}`:''}`:'휴가 신청 닫힘'}
       </div>
     </div>`;
   }
@@ -522,9 +532,10 @@ async function _lrRangeApply(){
   // 화면은 바로 그 기간으로(서버 저장은 뒤따라)
   data.leaveReq={...cur,entries:cur.entries||{},notes:cur.notes||{},rangeStart:s,rangeEnd:e,deadline:dl,...(newRange?{prep:true}:{})};
   renderLeaveReqView();
-  const ok=await _lrMetaCommit(lr=>{ if(lr.isOpen) return false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
+  // 서버엔 isOpen 이 남아 있어도 마감이 지났으면 닫힌 것(화면과 같음, 위 renderLeaveReqView 첫 줄) → 이번에 진짜로 닫아 둠
+  const ok=await _lrMetaCommit(lr=>{ const exp=lr.deadline&&Date.now()>=new Date(lr.deadline).getTime(); if(lr.isOpen&&!exp) return false; lr.isOpen=false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
   if(ok===true) toast(newRange?`기간을 ${s} ~ ${e}로 맞췄어요. OPEN 전에 미리 휴가를 넣을 수 있어요.`:'마감 시각을 바꿨어요.','success');
-  else if(ok==='gone') toast('그사이 휴가 신청이 열려서 기간을 바꾸지 않았어요.','error');
+  else if(ok==='gone') toast('휴가 신청이 진행 중이라 기간을 바꾸지 않았어요. 먼저 CLOSE 해 주세요.','error');
   else toast('기간을 저장하지 못했어요. 연결 확인 후 다시 골라 주세요.','error');
   renderLeaveReqView();
 }
