@@ -21,10 +21,13 @@ function renderLeaveReqView() {
   const dl = lr.deadline||'';
   const entries = lr.entries||{};
   const hasEntries = Object.keys(entries).some(d=>(entries[d]||[]).length);
+  const prep = !isOpen && !!lr.prep;   // OPEN 전 준비(12-03): 관리자가 기간을 새로 고르면 그때부터 OPEN 까지 — 직원에겐 안 보이고 관리자는 미리 휴가를 넣어 둠
 
   // 마감일 배너 (사용자 화면 가장 위)
   let deadlineBanner = '';
-  if (isOpen && dl) {
+  if (prep) {
+    deadlineBanner = isAdmin ? `<div class="lr-prep-banner"><b>OPEN 전 준비 중</b><span>직원들에겐 아직 안 보여요. 이름이나 칸을 눌러 미리 휴가를 넣어 둘 수 있어요.</span></div>` : '';
+  } else if (isOpen && dl) {
     deadlineBanner = `<div style="display:flex;align-items:center;gap:9px;background:rgba(16,185,129,.09);border:1px solid rgba(16,185,129,.28);border-radius:15px;padding:13px 17px;margin-bottom:14px;font-size:13.5px;font-weight:700;color:#0e9f6e;">📅 휴가 신청 마감: ${_fmtLrDeadline(dl)} 까지</div>`;
   } else if (!isOpen && (hasEntries || dl)) {
     deadlineBanner = `<div style="display:flex;align-items:center;gap:9px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.28);border-radius:15px;padding:13px 17px;margin-bottom:14px;font-size:13.5px;font-weight:700;color:#e0483c;">⛔ 휴가 신청이 마감되었습니다${dl?` (마감: ${_fmtLrDeadline(dl)})`:''}</div>`;
@@ -38,18 +41,18 @@ function renderLeaveReqView() {
       <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
         <div class="form-group" style="margin:0;"><label class="form-label">신청 기간</label>
           <div style="display:flex;align-items:center;gap:6px;">
-            <input type="date" class="form-input" id="lr-start" value="${rs}" ${isOpen?'disabled':''} style="width:auto;">
+            <input type="date" class="form-input" id="lr-start" value="${rs}" ${isOpen?'disabled':''} style="width:auto;" onchange="lrRangeInput()">
             <span style="color:var(--muted);">~</span>
-            <input type="date" class="form-input" id="lr-end" value="${re}" ${isOpen?'disabled':''} style="width:auto;">
+            <input type="date" class="form-input" id="lr-end" value="${re}" ${isOpen?'disabled':''} style="width:auto;" onchange="lrRangeInput()">
           </div></div>
         <div class="form-group" style="margin:0;"><label class="form-label">신청 마감 (날짜·시간)</label>
-          <input type="datetime-local" class="form-input" id="lr-deadline" value="${dl}" ${isOpen?'disabled':''} style="width:auto;"></div>
-        <button class="btn" style="background:${isOpen?'#d65a52':'#4a9fbd'};color:#fff;border:none;" onclick="toggleLeaveReq()">${isOpen?'⛔ CLOSE':'✅ OPEN'}</button>
-        <button class="btn btn-outline" onclick="importLeaveReq()" style="font-size:12px;">📥 근무표로 가져오기</button>
-        ${isOpen?`<button class="btn" style="background:#7c3aed;color:#fff;border:none;font-size:12px;" onclick="sendLeaveReqNotice()">📢 신청 알림 보내기</button>`:''}
+          <input type="datetime-local" class="form-input" id="lr-deadline" value="${dl}" ${isOpen?'disabled':''} style="width:auto;" onchange="lrRangeInput()"></div>
+        <button type="button" class="lr-adm-btn ${isOpen?'close':'open'}" onclick="toggleLeaveReq()">${isOpen?LR_IC_STOP+'CLOSE':LR_IC_PLAY+'OPEN'}</button>
+        <button type="button" class="lr-adm-btn ghost" onclick="importLeaveReq()">${LR_IC_IMPORT}근무표로 가져오기</button>
+        ${isOpen?`<button type="button" class="lr-adm-btn soft" onclick="sendLeaveReqNotice()">${LR_IC_BELL}신청 알림 보내기</button>`:''}
       </div>
-      <div style="margin-top:8px;font-size:12px;color:${isOpen?'#059669':'var(--muted)'};">
-        ${isOpen?`🟢 신청 진행 중: ${rs} ~ ${re}${dl?` · 마감 ${_fmtLrDeadline(dl)}`:''}`:'⚫ 휴가 신청 닫힘'}
+      <div class="lr-adm-state${isOpen?' on':prep?' prep':''}"><i aria-hidden="true"></i>
+        ${isOpen?`신청 진행 중: ${rs} ~ ${re}${dl?` · 마감 ${_fmtLrDeadline(dl)}`:''}`:prep?`OPEN 전 준비 중: ${rs} ~ ${re}${dl?` · 마감 ${_fmtLrDeadline(dl)}`:''}`:'휴가 신청 닫힘'}
       </div>
     </div>`;
   }
@@ -57,6 +60,11 @@ function renderLeaveReqView() {
   // 비관리자: 드롭다운 + 열 클릭 병행
   let userSel = '';
   if (!isAdmin) {
+    if (prep) {   // OPEN 전 — 관리자가 미리 넣은 휴가·새 기간은 아직 안 보여 줌
+      document.getElementById('leavereq-content').innerHTML = deadlineBanner +
+        `<div style="padding:40px 0;text-align:center;color:var(--muted);font-size:14px;">휴가 신청이 아직 열리지 않았어요.</div>`;
+      return;
+    }
     if (!isOpen && !hasEntries) {
       document.getElementById('leavereq-content').innerHTML = deadlineBanner +
         `<div style="padding:40px 0;text-align:center;color:var(--muted);font-size:14px;">현재 휴가 신청 기간이 아닙니다.</div>`;
@@ -486,6 +494,53 @@ async function lrSaveAndClose() {
   else toast('저장에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요.','error');
 }
 
+// ── 관리자: 기간·마감·OPEN/CLOSE(12-03 사용자) ──
+// 기간·마감을 고르면 바로 서버에 맞춤(표가 그 기간으로) — 닫혀 있을 때만. 새 기간이면 'OPEN 전 준비'(prep): 직원에겐 안 보이고 관리자는 미리 휴가를 넣어 둠
+// 저장은 모두 서버 최신본에 leaveReq 의 그 칸만 병합(_ndCommit) — 40명이 신청 중이어도 남의 신청을 덮지 않음(예전 saveData 통째 저장은 신청을 지울 수 있었음)
+const LR_SVG = d => `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const LR_IC_PLAY = LR_SVG('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="none"/>');
+const LR_IC_STOP = LR_SVG('<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>');
+const LR_IC_IMPORT = LR_SVG('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>');
+const LR_IC_BELL = LR_SVG('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>');
+async function _lrMetaCommit(mutate){   // 신청이 몰려 저장 번호가 자주 바뀌어도 몇 번 더 해 봄
+  for(let i=0;i<4;i++){ const r=await _ndCommit(rp=>{ if(!rp.leaveReq||typeof rp.leaveReq!=='object') rp.leaveReq={}; const lr=rp.leaveReq; if(!lr.entries) lr.entries={}; if(!lr.notes) lr.notes={}; return mutate(lr); }, ['leaveReq']); if(r!==false) return r; await new Promise(res=>setTimeout(res,300+i*400)); }
+  return false;
+}
+let _lrRangeTimer=null;
+function lrRangeInput(){   // 기간 달력 [선택 완료]는 시작·끝 두 칸에 change 를 연달아 보냄 → 한 번만
+  if(!isAdmin) return;
+  clearTimeout(_lrRangeTimer); _lrRangeTimer=setTimeout(_lrRangeApply,200);
+}
+async function _lrRangeApply(){
+  const s=document.getElementById('lr-start')?.value||'', e=document.getElementById('lr-end')?.value||'', dl=document.getElementById('lr-deadline')?.value||'';
+  const cur=data.leaveReq||{};
+  if(cur.isOpen) return;
+  if(!s||!e) return;
+  if(s>e){ toast('끝 날짜가 시작 날짜보다 앞이에요.','error'); return; }
+  if(s===cur.rangeStart&&e===cur.rangeEnd&&dl===(cur.deadline||'')) return;
+  const newRange=s!==cur.rangeStart||e!==cur.rangeEnd;
+  // 화면은 바로 그 기간으로(서버 저장은 뒤따라)
+  data.leaveReq={...cur,entries:cur.entries||{},notes:cur.notes||{},rangeStart:s,rangeEnd:e,deadline:dl,...(newRange?{prep:true}:{})};
+  renderLeaveReqView();
+  const ok=await _lrMetaCommit(lr=>{ if(lr.isOpen) return false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
+  if(ok===true) toast(newRange?`기간을 ${s} ~ ${e}로 맞췄어요. OPEN 전에 미리 휴가를 넣을 수 있어요.`:'마감 시각을 바꿨어요.','success');
+  else if(ok==='gone') toast('그사이 휴가 신청이 열려서 기간을 바꾸지 않았어요.','error');
+  else toast('기간을 저장하지 못했어요. 연결 확인 후 다시 골라 주세요.','error');
+  renderLeaveReqView();
+}
+// 토스 확인 창(머리 색 + 내용 + 단추들). btns = [{t, cls, fn}] — fn 이 없으면 닫기만
+function _lrAskPop(title, bodyHtml, btns, tone){
+  document.getElementById('lr-adj')?.remove();
+  const el=document.createElement('div'); el.id='lr-adj'; el.className='lr-adj'+(tone?' '+tone:'');
+  el.innerHTML=`<div class="lra-card" role="alertdialog" aria-modal="true" aria-labelledby="lra-t"><div class="lra-head" id="lra-t">${title}</div><div class="lra-body">${bodyHtml}</div><div class="lra-foot${btns.length>2?' three':''}">${btns.map((b,i)=>`<button type="button" class="${b.cls||'lra-cancel'}" data-i="${i}">${b.t}</button>`).join('')}</div></div>`;
+  document.body.appendChild(el);
+  const close=()=>el.remove();
+  el.addEventListener('click',e=>{ if(e.target===el){ close(); return; } const b=e.target.closest('button[data-i]'); if(!b) return; const f=btns[+b.dataset.i].fn; close(); if(f) f(); });
+  el.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); close(); } });
+  (el.querySelector('.lra-ok')||el.querySelector('button')).focus();
+}
+function _lrNoticeMsg(lr){ const dlTxt=lr.deadline?_fmtLrDeadline(lr.deadline):''; return `휴가 신청이 시작되었습니다. 신청 기간 ${lr.rangeStart} ~ ${lr.rangeEnd}.${dlTxt?` 마감: ${dlTxt}`:''}`; }
+function _lrSendNotice(lr){ _sendNoticePush(_lrNoticeMsg(lr), '📋 휴가 신청 안내'); toast('전 직원에게 휴가 신청 알림을 보냈어요.','success'); }
 function toggleLeaveReq() {
   if (!isAdmin) return;
   const lr = data.leaveReq || {};
@@ -494,24 +549,32 @@ function toggleLeaveReq() {
     const e=document.getElementById('lr-end').value;
     const dl=document.getElementById('lr-deadline')?.value||'';
     if(!s||!e){toast('날짜 범위를 입력하세요.','error');return;}
-    if(new Date(s+'T00:00:00')>new Date(e+'T00:00:00')){toast('종료일이 시작일보다 앞섭니다.','error');return;}
-    data.leaveReq={isOpen:true,rangeStart:s,rangeEnd:e,deadline:dl,entries:lr.entries||{},notes:lr.notes||{}};
+    if(s>e){toast('종료일이 시작일보다 앞섭니다.','error');return;}
+    if(dl&&new Date(dl)<=new Date()){toast('마감 시각이 이미 지났어요. 마감을 다시 정해 주세요.','error');return;}
+    const md=ds=>{const d=new Date(ds+'T00:00:00');return `${d.getMonth()+1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`;};
+    const pre=_lrDateList(s,e).reduce((n,ds)=>n+((lr.entries||{})[ds]||[]).length,0);
+    const body=`<div class="lra-sec info"><b>${md(s)} ~ ${md(e)}</b><p>${dl?`마감 ${_fmtLrDeadline(dl)}`:'마감 시각 없음 — 닫을 때까지 신청 가능'}${pre?` · 미리 넣은 휴가 ${pre}건`:''}</p></div><p class="lra-note">열면 직원들이 바로 자기 휴가를 신청할 수 있어요. 전 직원에게 알림을 보낼까요?</p>`;
+    const open=async notify=>{
+      const ok=await _lrMetaCommit(r=>{ r.isOpen=true; r.rangeStart=s; r.rangeEnd=e; r.deadline=dl; delete r.prep; r.openedAt=new Date().toISOString(); });
+      renderLeaveReqView();
+      if(ok!==true){ toast('휴가 신청을 열지 못했어요. 연결 확인 후 다시 눌러 주세요.','error'); return; }
+      if(notify&&!isAdminTest) _lrSendNotice(data.leaveReq); else toast('휴가 신청을 열었어요.','success');
+    };
+    _lrAskPop('휴가 신청을 열까요?', body, [{t:'취소'},{t:'알림 없이 열기',cls:'lra-cancel',fn:()=>open(false)},{t:'열고 알림 보내기',cls:'lra-ok',fn:()=>open(true)}], 'blue');
   } else {
-    data.leaveReq={...lr,isOpen:false};
+    _lrAskPop('휴가 신청을 닫을까요?', `<div class="lra-sec"><b>닫으면 직원들은 더 신청·취소할 수 없어요.</b><p>아직 저장 중이던 신청은 저장되지 않아요.</p></div>`, [{t:'취소'},{t:'닫기',cls:'lra-ok',fn:async()=>{
+      const ok=await _lrMetaCommit(r=>{ if(!r.isOpen) return false; r.isOpen=false; });
+      renderLeaveReqView();
+      if(ok===false) toast('휴가 신청을 닫지 못했어요. 연결 확인 후 다시 눌러 주세요.','error'); else toast('휴가 신청을 닫았어요.','success');
+    }}]);
   }
-  saveData(data);
-  renderLeaveReqView();
 }
 function sendLeaveReqNotice() {
   if (!isAdmin) return;
   if (isAdminTest) { toast('관리자 테스트 모드에서는 알림을 보내지 않아요.','error'); return; }
   const lr = data.leaveReq;
   if (!lr?.isOpen) { toast('휴가 신청이 열려 있을 때만 보낼 수 있습니다.','error'); return; }
-  const dlTxt = lr.deadline ? _fmtLrDeadline(lr.deadline) : '';
-  const msg = `휴가 신청이 시작되었습니다. 신청 기간 ${lr.rangeStart} ~ ${lr.rangeEnd}.${dlTxt?` 마감: ${dlTxt}`:''}`;
-  if (!confirm('전 직원에게 휴가신청 시작 알림을 보낼까요?\n\n'+msg)) return;
-  _sendNoticePush(msg, '📋 휴가 신청 안내');
-  toast('휴가신청 알림을 보냈습니다.','success');
+  _lrAskPop('휴가 신청 알림을 보낼까요?', `<div class="lra-sec info"><b>전 직원에게 보내요</b><p>${_pEsc(_lrNoticeMsg(lr))}</p></div>`, [{t:'취소'},{t:'보내기',cls:'lra-ok',fn:()=>_lrSendNotice(lr)}], 'blue');
 }
 
 // ===== 휴가신청: 셀 단위 변경 대기열 + 조건부 저장 =====
@@ -564,6 +627,21 @@ async function _lrRequest(url,options){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
   try{return await fetch(url,{...options,signal:controller.signal});}finally{clearTimeout(timer);}
 }
+// 12-03(40명 동시 신청): 서버 함수 nd_lr_apply(swap-backend/supabase/migrations/202612030001_leave_apply_rpc.sql)가 있으면 바꾼 칸만 보냄 —
+// 서버가 문서를 잠그고 그 칸만 바꿔서 겹쳐도 다시 하기 없음(예전 방식은 문서 전체 430KB 를 받고 올려 몰리면 1분 넘게 '저장 중'). 함수가 없으면(SQL 실행 전) 예전 방식
+let _lrRpcOn=true;
+async function _lrRpcApply(batch,admin){
+  const ops=batch.map(([,op])=>op),rs=ops[0].rs,re=ops[0].re;
+  if(ops.some(op=>op.rs!==rs||op.re!==re))return 'reject';
+  const headers={...SB_HEADERS};delete headers.Prefer;
+  const r=await _lrRequest(`${SB_URL}/rest/v1/rpc/nd_lr_apply`,{method:'POST',headers,body:JSON.stringify({p_ops:ops.map(op=>({id:op.id,ds:op.ds,selected:!!op.selected})),p_rs:rs,p_re:re,p_admin:!!admin})});
+  let j=null;try{j=await r.json();}catch{}
+  if(r.status===404||(j&&/^PGRST20/.test(String(j.code||''))))return 'missing';
+  if(!r.ok)throw Error('rpc '+r.status);
+  if(j&&j.ok===true&&j.leaveReq&&j.updated_at)return j;
+  if(j&&j.ok===false)return 'reject';   // 닫힘·마감·기간 바뀜 — 예전 방식처럼 대기 그대로 두고 false
+  throw Error('rpc');
+}
 async function _lrDrainChanges(scope,admin){
   if(isAdminTest){_lrPending={};_lrPersistPending();return true;}
   let failures=0;
@@ -571,6 +649,18 @@ async function _lrDrainChanges(scope,admin){
     if(scope!==_lrPendingKey()||scope!==_lrScope)return false;
     const batch=Object.entries(_lrPending).map(([key,op])=>[key,{...op}]);
     try{
+      if(_lrRpcOn){
+        const j=await _lrRpcApply(batch,admin);
+        if(j==='missing'){_lrRpcOn=false;continue;}
+        if(j==='reject')return false;
+        if(scope!==_lrPendingKey()||scope!==_lrScope)return false;
+        for(const [key,op]of batch)if(_lrPending[key]?.version===op.version)delete _lrPending[key];
+        const base=Number(j.base)||0,saved={updated_at:j.updated_at,payload:{_dataRevision:Number(j.rev)||0,leaveReq:j.leaveReq}};
+        if((data._dataRevision||0)<saved.payload._dataRevision)data.leaveReq=j.leaveReq;_lrOverlayPending();_lrPersistPending();
+        if(!_lrMergeChain)_lrMergeChain={base,saved};else{if(base!==(_lrMergeChain.saved.payload._dataRevision||0))_lrMergeChain.broken=true;_lrMergeChain.saved=saved;}
+        try{localStorage.setItem(STORE_KEY,JSON.stringify(data));}catch{}
+        _localBackup(data);failures=0;continue;
+      }
       const remote=await ndGetMainFresh(_lrRequest);   // 수정시각만 물어 이 기기 서버 사본과 같으면 다시 받지 않음(data-save.js)
       if(!remote?.payload||!remote.updated_at)throw Error('missing version');
       const rp=remote.payload,lr=rp.leaveReq,base=rp._dataRevision||0;
