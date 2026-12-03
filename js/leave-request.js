@@ -573,8 +573,14 @@ const LR_IC_PLAY = LR_SVG('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor" str
 const LR_IC_STOP = LR_SVG('<rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor" stroke="none"/>');
 const LR_IC_IMPORT = LR_SVG('<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/>');
 const LR_IC_BELL = LR_SVG('<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>');
+// 1년 지난 날짜의 신청·비고·기간 기록은 버림(12-04 사용자 '오래된 건 정리') — 관리자가 기간·OPEN·CLOSE 를 저장할 때 같이(따로 저장 안 함)
+function _lrPruneOld(lr){
+  const cut=addDays(_todayStr(),-365);
+  ['entries','notes'].forEach(k=>{ const o=lr[k]; if(o&&typeof o==='object') Object.keys(o).forEach(ds=>{ if(ds<cut) delete o[ds]; }); });
+  if(Array.isArray(lr.history)) lr.history=lr.history.filter(h=>h&&h.rangeEnd>=cut);
+}
 async function _lrMetaCommit(mutate){   // 신청이 몰려 저장 번호가 자주 바뀌어도 몇 번 더 해 봄
-  for(let i=0;i<4;i++){ const r=await _ndCommit(rp=>{ if(!rp.leaveReq||typeof rp.leaveReq!=='object') rp.leaveReq={}; const lr=rp.leaveReq; if(!lr.entries) lr.entries={}; if(!lr.notes) lr.notes={}; return mutate(lr); }, ['leaveReq']); if(r!==false) return r; await new Promise(res=>setTimeout(res,300+i*400)); }
+  for(let i=0;i<4;i++){ const r=await _ndCommit(rp=>{ if(!rp.leaveReq||typeof rp.leaveReq!=='object') rp.leaveReq={}; const lr=rp.leaveReq; if(!lr.entries) lr.entries={}; if(!lr.notes) lr.notes={}; const m=mutate(lr); if(m!==false) _lrPruneOld(lr); return m; }, ['leaveReq']); if(r!==false) return r; await new Promise(res=>setTimeout(res,300+i*400)); }
   return false;
 }
 let _lrRangeTimer=null;
