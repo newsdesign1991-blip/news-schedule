@@ -12,16 +12,76 @@ function _checkLeaveReqDeadline() {
     lr.isOpen = false; // 마감 판정은 로컬 표시만 변경. 신청 저장도 서버 최신 마감 조건을 확인한다.
   }
 }
+// ── 지난 신청 기간 보기(관리자, 12-03 사용자): ‹ › 로 예전 기간 표를 읽기 전용으로 ──
+// 기간을 바꿀 때 바뀌기 전 기간을 leaveReq.history 에 남김(_lrPushHist). 그 전(기록 없던 때) 기간은 신청이 남은 날짜를 묶어 추정(entries 는 지우지 않으니 남아 있음)
+let _lrPastKey = null, _lrShowingPast = false;   // null = 지금 기간
+function _lrPushHist(lr, s, e){   // OPEN 한 적 없는 준비 기간(prep)은 안 남김
+  if(!lr.rangeStart||!lr.rangeEnd||(lr.rangeStart===s&&lr.rangeEnd===e)||lr.prep) return;
+  const h=(Array.isArray(lr.history)?lr.history:[]).filter(x=>x&&!(x.rangeStart===lr.rangeStart&&x.rangeEnd===lr.rangeEnd));
+  h.push({rangeStart:lr.rangeStart,rangeEnd:lr.rangeEnd,deadline:lr.deadline||'',openedAt:lr.openedAt||''});
+  lr.history=h.slice(-80);
+}
+function _lrPeriods(lr){   // 날짜 순, 지금 기간은 cur:true
+  const cur=lr.rangeStart&&lr.rangeEnd?{rangeStart:lr.rangeStart,rangeEnd:lr.rangeEnd,deadline:lr.deadline||'',cur:true}:null;
+  const map=new Map();
+  (Array.isArray(lr.history)?lr.history:[]).forEach(h=>{ if(h&&h.rangeStart&&h.rangeEnd&&h.rangeStart<=h.rangeEnd) map.set(h.rangeStart+'~'+h.rangeEnd,{rangeStart:h.rangeStart,rangeEnd:h.rangeEnd,deadline:h.deadline||''}); });
+  if(cur) map.delete(cur.rangeStart+'~'+cur.rangeEnd);
+  const known=[...map.values()].concat(cur?[cur]:[]);
+  const ents=lr.entries||{};
+  const days=Object.keys(ents).filter(ds=>/^\d{4}-\d{2}-\d{2}$/.test(ds)&&(ents[ds]||[]).length&&!known.some(p=>ds>=p.rangeStart&&ds<=p.rangeEnd)).sort();
+  const gap=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+  // 근무표 배포 기간(tablePeriods)에 든 날은 그 기간 하나로(붙어 있는 두 기간이 한 덩어리가 되지 않게), 아니면 10일 넘게 비면 다른 기간
+  let TP=[]; try{ TP=typeof tablePeriods==='function'?tablePeriods():[]; }catch(e){}
+  const guess=[], byPub=new Map(), rest=[];
+  days.forEach(ds=>{ const tp=TP.find(p=>ds>=p.s&&ds<=p.e); if(!tp){ rest.push(ds); return; } const k=tp.s+'~'+tp.e, o=byPub.get(k); if(o) o.max=ds; else byPub.set(k,{tp,min:ds,max:ds}); });
+  byPub.forEach(({tp,min,max})=>{ const hit=known.some(p=>!(tp.e<p.rangeStart||tp.s>p.rangeEnd)); guess.push(hit?{rangeStart:min,rangeEnd:max,guess:true}:{rangeStart:tp.s,rangeEnd:tp.e,guess:true}); });
+  let g=null;
+  rest.forEach(ds=>{ if(g&&gap(g.rangeEnd,ds)<=10) g.rangeEnd=ds; else { g={rangeStart:ds,rangeEnd:ds,guess:true}; guess.push(g); } });
+  return [...map.values(),...guess,...(cur?[cur]:[])].sort((a,b)=>a.rangeStart<b.rangeStart?-1:a.rangeStart>b.rangeStart?1:(a.cur?1:b.cur?-1:0));
+}
+function lrPeriodGo(dir){   // -1 이전 · 1 다음 · 0 지금 기간
+  if(!isAdmin) return;
+  const P=_lrPeriods(data.leaveReq||{});
+  let i=_lrPastKey?P.findIndex(p=>!p.cur&&p.rangeStart+'~'+p.rangeEnd===_lrPastKey):-1;
+  if(i<0) i=P.findIndex(p=>p.cur); if(i<0) i=P.length;   // 지금 기간이 없으면 맨 끝 다음
+  const t=dir===0?null:P[i+dir];
+  _lrPastKey=t&&!t.cur?t.rangeStart+'~'+t.rangeEnd:null;
+  renderLeaveReqView();
+}
+function _lrMd(ds){ const d=new Date(ds+'T00:00:00'); return `${d.getMonth()+1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`; }
 function renderLeaveReqView() {
   _lrRestorePending();_lrOverlayPending();
   _checkLeaveReqDeadline();   // 마감 시각이 지났으면 자동으로 닫기
   const lr = data.leaveReq || {};
-  const isOpen = !!lr.isOpen;
-  const rs = lr.rangeStart||'', re = lr.rangeEnd||'';
-  const dl = lr.deadline||'';
+  let isOpen = !!lr.isOpen;
+  let rs = lr.rangeStart||'', re = lr.rangeEnd||'';
+  let dl = lr.deadline||'';
   const entries = lr.entries||{};
   const hasEntries = Object.keys(entries).some(d=>(entries[d]||[]).length);
-  const prep = !isOpen && !!lr.prep;   // OPEN 전 준비(12-03): 관리자가 기간을 새로 고르면 그때부터 OPEN 까지 — 직원에겐 안 보이고 관리자는 미리 휴가를 넣어 둠
+  let prep = !isOpen && !!lr.prep;   // OPEN 전 준비(12-03): 관리자가 기간을 새로 고르면 그때부터 OPEN 까지 — 직원에겐 안 보이고 관리자는 미리 휴가를 넣어 둠
+  // 관리자: 지난 기간 ‹ › (보는 동안은 읽기 전용 — 표·비고 못 고침, 이름 눌러도 안 열림)
+  let perNav = '', past = null;
+  if (isAdmin) {
+    const P=_lrPeriods(lr);
+    let i=_lrPastKey?P.findIndex(p=>!p.cur&&p.rangeStart+'~'+p.rangeEnd===_lrPastKey):-1;
+    if(i<0){ _lrPastKey=null; i=P.findIndex(p=>p.cur); }
+    past = i>=0&&!P[i].cur ? P[i] : null;
+    const ci = i>=0 ? i : P.length, hasPrev = ci>0, hasNext = !!past;   // 지난 기간에서 › = 다음 기간 또는 지금
+    if (P.length>(P.some(p=>p.cur)?1:0)) {
+      const pastN = P.filter(p=>!p.cur).length, pastI = past ? P.slice(0,i+1).filter(p=>!p.cur).length : 0;
+      const mid = past
+        ? `<b>지난 신청 · ${_lrMd(past.rangeStart)} ~ ${_lrMd(past.rangeEnd)}</b><span>${past.guess?'예전 기록(신청 남은 날로 기간 추정) · ':''}보기만 · ${pastI}/${pastN}</span>`
+        : `<b>지금 기간${rs&&re?` · ${_lrMd(rs)} ~ ${_lrMd(re)}`:''}</b><span>‹ 를 누르면 지난 신청 ${pastN}개를 볼 수 있어요</span>`;
+      perNav = `<div class="lr-per-nav${past?' past':''}">
+        <button type="button" class="lr-per-btn" onclick="lrPeriodGo(-1)" ${hasPrev?'':'disabled'} aria-label="이전 신청 기간">${LR_SVG('<path d="M14.5 6 8.5 12l6 6"/>')}</button>
+        <div class="lr-per-mid">${mid}</div>
+        <button type="button" class="lr-per-btn" onclick="lrPeriodGo(1)" ${hasNext?'':'disabled'} aria-label="다음 신청 기간">${LR_SVG('<path d="m9.5 6 6 6-6 6"/>')}</button>
+        ${past?`<button type="button" class="lr-per-now" onclick="lrPeriodGo(0)">지금 기간으로</button>`:''}
+      </div>`;
+    }
+    if (past) { isOpen=false; prep=false; rs=past.rangeStart; re=past.rangeEnd; dl=past.deadline||''; }
+  }
+  _lrShowingPast = !!past;
 
   // 마감일 배너 (사용자 화면 가장 위)
   let deadlineBanner = '';
@@ -38,7 +98,7 @@ function renderLeaveReqView() {
   deadlineBanner=_lrSyncBanner()+deadlineBanner;
   // 관리자 컨트롤
   let adminCtrl = '';
-  if (isAdmin) {
+  if (isAdmin && !past) {
     // 지금 상태를 맨 위에 크게(12-03 사용자: 마감 지나 저절로 닫힌 걸 '열기 버튼'만 보고 몰랐음). 아래 OPEN/CLOSE 는 '할 일' 단추
     const dlTxt = dl ? _fmtLrDeadline(dl) : '';
     const dlPast = !!dl && Date.now() >= new Date(dl).getTime();
@@ -177,11 +237,11 @@ function renderLeaveReqView() {
       }
       // 비고: 관리자만 직접 씀(11-04), 나머지는 보기만
       const nt=notes[dateStr]||'';
-      tb+=isAdmin?`<td class="lr-note"><input class="lr-note-in" value="${_pEsc(nt)}" aria-label="${dt.getMonth()+1}/${dt.getDate()} 비고" onchange="lrNoteSet('${dateStr}',this)" onkeydown="if(event.key==='Enter')this.blur()"></td>`:`<td class="lr-note">${_pEsc(nt)}</td>`;
+      tb+=isAdmin&&!past?`<td class="lr-note"><input class="lr-note-in" value="${_pEsc(nt)}" aria-label="${dt.getMonth()+1}/${dt.getDate()} 비고" onchange="lrNoteSet('${dateStr}',this)" onkeydown="if(event.key==='Enter')this.blur()"></td>`:`<td class="lr-note">${_pEsc(nt)}</td>`;
       tb+='</tr>';
     });
 
-    tableHtml=`<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;width:100%;"><table class="excel-table lreq-table">
+    tableHtml=`<div style="overflow-x:auto;-webkit-overflow-scrolling:touch;width:100%;"><table class="excel-table lreq-table${past?' lr-past':''}">
       <colgroup>${cg}</colgroup>
       <thead>${th1}${th2}</thead>
       <tbody>${tb}</tbody>
@@ -190,7 +250,7 @@ function renderLeaveReqView() {
     tableHtml='<div style="color:var(--muted);font-size:13px;padding:20px 0;">날짜 범위를 설정하고 OPEN을 눌러 휴가 신청을 시작하세요.</div>';
   }
 
-  document.getElementById('leavereq-content').innerHTML = deadlineBanner + adminCtrl + userSel + tableHtml;
+  document.getElementById('leavereq-content').innerHTML = deadlineBanner + perNav + adminCtrl + userSel + tableHtml;
 }
 
 // 휴가신청 편집 주체: 비관리자는 로그인한 본인(currentUser.staffId)으로 고정
@@ -321,6 +381,7 @@ function _lrCalHtml(staffId){
   </div>${side}</div>`;
 }
 function openLrPopup(staffId, noAnim) {
+  if (isAdmin && _lrShowingPast) return;   // 지난 기간 보는 중 = 보기만
   if (!noAnim) _lrView = 'cal';   // 새로 열면 달력(다시 그리기 noAnim 은 고른 보기 그대로)
   const lr = data.leaveReq || {};
   const entries = lr.entries || {};
@@ -522,6 +583,7 @@ function lrRangeInput(){   // 기간 달력 [선택 완료]는 시작·끝 두 �
   clearTimeout(_lrRangeTimer); _lrRangeTimer=setTimeout(_lrRangeApply,200);
 }
 async function _lrRangeApply(){
+  _lrPastKey=null;
   const s=document.getElementById('lr-start')?.value||'', e=document.getElementById('lr-end')?.value||'', dl=document.getElementById('lr-deadline')?.value||'';
   const cur=data.leaveReq||{};
   if(cur.isOpen) return;
@@ -533,7 +595,7 @@ async function _lrRangeApply(){
   data.leaveReq={...cur,entries:cur.entries||{},notes:cur.notes||{},rangeStart:s,rangeEnd:e,deadline:dl,...(newRange?{prep:true}:{})};
   renderLeaveReqView();
   // 서버엔 isOpen 이 남아 있어도 마감이 지났으면 닫힌 것(화면과 같음, 위 renderLeaveReqView 첫 줄) → 이번에 진짜로 닫아 둠
-  const ok=await _lrMetaCommit(lr=>{ const exp=lr.deadline&&Date.now()>=new Date(lr.deadline).getTime(); if(lr.isOpen&&!exp) return false; lr.isOpen=false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
+  const ok=await _lrMetaCommit(lr=>{ const exp=lr.deadline&&Date.now()>=new Date(lr.deadline).getTime(); if(lr.isOpen&&!exp) return false; if(newRange) _lrPushHist(lr,s,e); lr.isOpen=false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
   if(ok===true) toast(newRange?`기간을 ${s} ~ ${e}로 맞췄어요. OPEN 전에 미리 휴가를 넣을 수 있어요.`:'마감 시각을 바꿨어요.','success');
   else if(ok==='gone') toast('휴가 신청이 진행 중이라 기간을 바꾸지 않았어요. 먼저 CLOSE 해 주세요.','error');
   else toast('기간을 저장하지 못했어요. 연결 확인 후 다시 골라 주세요.','error');
@@ -566,7 +628,7 @@ function toggleLeaveReq() {
     const pre=_lrDateList(s,e).reduce((n,ds)=>n+((lr.entries||{})[ds]||[]).length,0);
     const body=`<div class="lra-sec info"><b>${md(s)} ~ ${md(e)}</b><p>${dl?`마감 ${_fmtLrDeadline(dl)}`:'마감 시각 없음 — 닫을 때까지 신청 가능'}${pre?` · 미리 넣은 휴가 ${pre}건`:''}</p></div><p class="lra-note">열면 직원들이 바로 자기 휴가를 신청할 수 있어요. 전 직원에게 알림을 보낼까요?</p>`;
     const open=async notify=>{
-      const ok=await _lrMetaCommit(r=>{ r.isOpen=true; r.rangeStart=s; r.rangeEnd=e; r.deadline=dl; delete r.prep; r.openedAt=new Date().toISOString(); });
+      const ok=await _lrMetaCommit(r=>{ _lrPushHist(r,s,e); r.isOpen=true; r.rangeStart=s; r.rangeEnd=e; r.deadline=dl; delete r.prep; r.openedAt=new Date().toISOString(); });
       renderLeaveReqView();
       if(ok!==true){ toast('휴가 신청을 열지 못했어요. 연결 확인 후 다시 눌러 주세요.','error'); return; }
       if(notify&&!isAdminTest) _lrSendNotice(data.leaveReq); else toast('휴가 신청을 열었어요.','success');
