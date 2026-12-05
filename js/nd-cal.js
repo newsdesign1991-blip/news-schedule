@@ -68,7 +68,15 @@
       if(o.range && o.fixedFrom){ if(o.set) o.set({ from: o.fixedFrom, to: s < o.fixedFrom ? o.fixedFrom : s }); }   // 시작 고정(예: 공지 게시 = 오늘부터) → 누른 날이 끝
       else if(o.range){ var r = rng(); if(o.set) o.set(!r.from || r.to || s < r.from ? { from: s, to: '' } : { from: r.from, to: s }); }
       else if(o.set) o.set(s);
-      y = +s.slice(0, 4); m = +s.slice(5, 7); render(keepFocus ? 'd:' + s : '');
+      // 누른 날이 이미 보이는 달이면 그대로(두 달 달력에서 1월 끝을 눌러도 12월·1월 그대로 — 고른 기간이 한눈에, 12-05 사용자).
+      // 안 보이는 달이면 그 달로 — 기간의 끝이면 오른쪽 달로 두어 앞 달(시작)이 남게
+      var N = Math.max(1, o.months || 1), kk = +s.slice(0, 4) * 12 + +s.slice(5, 7), k0 = y * 12 + m;
+      if(kk < k0 || kk > k0 + N - 1){
+        var r2 = o.range ? rng() : null, t = (r2 && r2.to === s && N > 1) ? kk - (N - 1) : kk;
+        if(o.min){ var mk0 = +o.min.slice(0, 4) * 12 + +o.min.slice(5, 7); if(t < mk0) t = mk0; }
+        y = Math.floor((t - 1) / 12); m = t - y * 12;
+      }
+      render(keepFocus ? 'd:' + s : '');
       if(o.onPick) o.onPick(s);
     }
     host.addEventListener('click', function(e){

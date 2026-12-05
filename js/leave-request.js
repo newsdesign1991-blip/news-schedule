@@ -109,8 +109,10 @@ function renderLeaveReqView() {
     else if (dlPast && rng) { stCls='off'; stPill='닫힘 · 마감 지남'; stDesc=`${rng} · 마감 <b>${dlTxt}</b>이 지나 자동으로 닫혔어요. 다시 받으려면 기간·마감을 새로 고르고 OPEN`; }
     else if (rng) { stCls='off'; stPill='닫힘'; stDesc=`${rng} · CLOSE 로 닫혀 있어요. 다시 열려면 OPEN`; }
     else { stCls='off'; stPill='닫힘'; stDesc='신청 기간을 고르면 OPEN 전에 미리 휴가를 넣어 둘 수 있어요'; }
+    const HL = rs&&re ? _lrHolList(rs,re) : [], hwd = HL.filter(ds=>isWeekdayForm(ds)).length;
+    const holChip = HL.length ? `<button type="button" class="lr-hol-chip" onclick="lrAskHolidays()" title="공휴일을 평일처럼·주말처럼 다시 정하기">공휴일 ${HL.length}일 · 평일처럼 ${hwd} · 주말처럼 ${HL.length-hwd}</button>` : '';
     adminCtrl = `<div style="background:var(--surface2);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px;">
-      <div class="lr-adm-head"><span class="lr-adm-pill ${stCls}"><i aria-hidden="true"></i>${stPill}</span><span class="lr-adm-desc">${stDesc}</span></div>
+      <div class="lr-adm-head"><span class="lr-adm-pill ${stCls}"><i aria-hidden="true"></i>${stPill}</span><span class="lr-adm-desc">${stDesc}</span>${holChip}</div>
       <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;">
         <div class="form-group" style="margin:0;"><label class="form-label">신청 기간</label>
           <div style="display:flex;align-items:center;gap:6px;">
@@ -228,7 +230,7 @@ function renderLeaveReqView() {
         const fw=hasLeave?'700':'500';
         const text=hasLeave?'신휴가':'<span class="cell-off">-</span>';
         const st=bg?`background:${bg};color:${color};font-weight:${fw};`:(color?`color:${color};`:'');
-        tb+=`<td data-sid="${s.id}" style="cursor:pointer;${st}"${fl?` title="${fl==='desk'?'데스크가 비게 되는 신청':'6번째 이후 신청'}"`:''}>${text}</td>`;
+        tb+=`<td data-sid="${s.id}" style="cursor:pointer;${st}"${fl?` title="${fl==='desk'?'데스크가 모자라게 되는 신청':'6번째 이후 신청'}"`:''}>${text}</td>`;
       });
       if(dayCount>=4){
         tb+=`<td style="color:#dc2626;font-weight:800;font-size:10px;white-space:nowrap;background:#fef2f2;border:1px solid #fca5a5;text-align:center;">⚠ ${dayCount}명</td>`;
@@ -469,21 +471,24 @@ function dismissLrPopup() {
 
 // ── 휴가 조정 알림(10-17 요청): 특정 날에 휴가가 몰리면 부담을 주는 장치(신청을 막지는 않음) ──
 // ① 그 날 이미 5명 이상 신청 → 6번째부터는 확인 팝업 → 먼저 신청한 사람들에게 '휴가 조정 요청' 알림
-// ② 데스크 가능한 사람(같은 부서 deskPriority)이 모두 휴가가 되면 → 확인 팝업 → 그날 휴가인 다른 데스크에게 '데스크 조정 요청' 알림
+// ② 데스크 가능한 사람(같은 부서 deskPriority)이 필요 수(_lrDeskNeed: 평일 VW·CG 2, 주말·공휴일 1)보다 적게 남으면 → 확인 팝업 → 그날 휴가인 다른 데스크에게 '데스크 조정 요청' 알림
 // 신청 순서 = entries[날짜] 배열 순서(뒤에 붙음). 알림은 서버 notify mode 'direct'(알림함 nd_data 'alarms' + 휴대폰·PC 알림, js/alarms.js)
 const LR_OVER = 5;
 // 근무 인원에 안 드는 부서(PROJECT·SPORTS, 11-04 사용자): 몰리는 날 팝업·인원 셈·주황 칸에서 빼고, 표에선 연한 초록
 function _lrNoCount(id, ds){ const s=staffById(id), d=s?String(deptOn(s,ds)||''):''; return d==='PROJECT'||d==='SPORTS'; }
 function _lrCountList(ds){ return (data.leaveReq?.entries?.[ds]||[]).filter(id=>!_lrNoCount(id,ds)); }
+// 그날 부서에 남아 있어야 할 데스크 가능자 수(12-04 사용자): 평일 VW 2·CG 2, 주말 각 1. 공휴일은 평일 큐시트면 평일(근무 생성과 같은 isWeekdayForm —
+// settings.specialDays[날짜].news, 휴가 신청 기간을 고를 때 lrAskHolidays 로 날마다 정함). 그 밖 부서 1(예전처럼 0명 될 때만)
+function _lrDeskNeed(dept, ds){ if(dept!=='VW'&&dept!=='CG') return 1; return isWeekdayForm(ds)?2:1; }
 function _lrDeskSet(dept, ds){ return data.staff.filter(s=>s.active!==false && s.employmentType!=='freelancer' && s.deskPriority && String(deptOn(s,ds)||'')===dept); }
 function _lrConflicts(staffId, ds){
   const list=_lrCountList(ds).filter(id=>id!==staffId), out={ over:null, desk:null };
   if(_lrNoCount(staffId, ds)) return out;   // PROJECT·SPORTS 는 팝업 없음
   if(list.length>=LR_OVER) out.over=list.slice();
   const me=staffById(staffId);
-  if(me && me.deskPriority){
-    const dept=String(deptOn(me,ds)||''), D=_lrDeskSet(dept, ds), offD=list.filter(id=>D.some(s=>s.id===id));
-    if(D.length>1 && D.length-offD.length-1<=0 && offD.length) out.desk={ dept, ids:offD };
+  if(me && me.deskPriority && me.employmentType!=='freelancer'){
+    const dept=String(deptOn(me,ds)||''), D=_lrDeskSet(dept, ds), offD=list.filter(id=>D.some(s=>s.id===id)), need=_lrDeskNeed(dept, ds), left=D.length-offD.length-1;
+    if((need>1||D.length>1) && left<need) out.desk={ dept, ids:offD, left:Math.max(0,left), need };   // 알림은 먼저 신청한 데스크가 있을 때만(ids)
   }
   return out;
 }
@@ -493,7 +498,7 @@ function _lrFlags(ds){
   list.forEach((id,i)=>{ if(i>=LR_OVER) f[id]='over'; });
   const byDept={};
   list.forEach(id=>{ const s=staffById(id); if(s&&s.deskPriority&&s.employmentType!=='freelancer'){ const d=String(deptOn(s,ds)||''); (byDept[d]=byDept[d]||[]).push(id); } });
-  Object.entries(byDept).forEach(([d,ids])=>{ const n=_lrDeskSet(d, ds).length; if(n>1) ids.forEach((id,i)=>{ if(i>=n-1 && !f[id]) f[id]='desk'; }); });
+  Object.entries(byDept).forEach(([d,ids])=>{ const n=_lrDeskSet(d, ds).length, need=_lrDeskNeed(d, ds); if(need>1||n>1) ids.forEach((id,i)=>{ if(n-(i+1)<need && !f[id]) f[id]='desk'; }); });   // 남는 데스크가 필요 수보다 적어지게 한 신청
   return f;
 }
 function _lrMdLabel(ds){ const d=new Date(ds+'T00:00:00'); return `${d.getMonth()+1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`; }
@@ -504,9 +509,9 @@ function _lrConfirmPop(c, ds, onOk){
   // 누가 신청했는지는 보여 주지 않음(10-17 요청) — 몇 명인지·알림이 간다는 것만
   // 알림이 간다는 말·'막히지 않아요'는 뺌(11-04 사용자) — 알림은 그대로 감
   if(c.over) parts.push(`<div class="lra-sec"><b>${md}에는 이미 ${c.over.length}명이 신휴가를 신청했어요.</b></div>`);
-  if(c.desk) parts.push(`<div class="lra-sec desk"><b>이 날 ${_pEsc(c.desk.dept)} 데스크를 설 사람이 없어요.</b></div>`);
+  if(c.desk) parts.push(`<div class="lra-sec desk"><b>${c.desk.left?`이 날 ${_pEsc(c.desk.dept)} 데스크 가능 인원이 ${c.desk.left}명만 남아요.`:`이 날 ${_pEsc(c.desk.dept)} 데스크를 설 사람이 없어요.`}</b><p>${md} — ${c.desk.need>1?'평일':'주말'} 근무라 ${_pEsc(c.desk.dept)} 데스크가 ${c.desk.need}명 필요해요.</p></div>`);
   const el=document.createElement('div'); el.id='lr-adj'; el.className='lr-adj';
-  el.innerHTML=`<div class="lra-card" role="alertdialog" aria-modal="true" aria-labelledby="lra-t"><div class="lra-head" id="lra-t">휴가가 몰리는 날이에요</div><div class="lra-body">${parts.join('')}<p class="lra-note">다른 날로 바꿀 수 있으면 조정해 주세요.</p></div><div class="lra-foot"><button type="button" class="lra-cancel">취소</button><button type="button" class="lra-ok">무시하고 신청</button></div></div>`;
+  el.innerHTML=`<div class="lra-card" role="alertdialog" aria-modal="true" aria-labelledby="lra-t"><div class="lra-head" id="lra-t">${c.over?'휴가가 몰리는 날이에요':'데스크가 모자라는 날이에요'}</div><div class="lra-body">${parts.join('')}<p class="lra-note">다른 날로 바꿀 수 있으면 조정해 주세요.</p></div><div class="lra-foot"><button type="button" class="lra-cancel">취소</button><button type="button" class="lra-ok">무시하고 신청</button></div></div>`;
   document.body.appendChild(el);
   const close=()=>el.remove();
   el.querySelector('.lra-cancel').onclick=close;
@@ -530,7 +535,7 @@ function _lrSendAlarms(c, staffId, ds){
   if(isAdminTest) return;
   const md=_lrMdLabel(ds), post=o=>fetch(NOTIFY_FN_URL,{ method:'POST', headers:{ 'Content-Type':'application/json', 'apikey':SB_KEY, 'Authorization':'Bearer '+SB_KEY }, body:JSON.stringify({ mode:'direct', from:staffId, date:ds, ...o }) }).catch(()=>{});   // 받는 사람에게도 신청자 이름은 안 보냄
   if(c.over && _lrAlarmOnce(staffId, ds, 'leave')) post({ kind:'leave', to:c.over, text:`${md} 신휴가 신청이 ${c.over.length+1}명이 됐어요. 가능하면 휴가 날짜 조정을 부탁드려요.` });   // 누가 신청했는지는 안 씀
-  if(c.desk && _lrAlarmOnce(staffId, ds, 'desk')) post({ kind:'desk', to:c.desk.ids, text:`${md} 신휴가 신청으로 이 날 ${c.desk.dept} 데스크를 설 사람이 없어요. 데스크끼리 조정해 주세요.` });
+  // 데스크 부족은 경고창만(12-04 사용자 '조정 알림은 안 가도 됨') — 데스크 알림(kind 'desk')은 안 보냄
 }
 // 알림은 그 신청이 서버에 실제로 저장된 뒤에만 보냄(마감·기간 변경으로 저장이 거부되거나, 저장 전에 다시 눌러 취소했으면 안 보냄). 450ms 기다리지 않고 바로 저장
 async function _lrAlarmAfterSave(c, staffId, ds){
@@ -603,6 +608,7 @@ async function _lrRangeApply(){
   // 서버엔 isOpen 이 남아 있어도 마감이 지났으면 닫힌 것(화면과 같음, 위 renderLeaveReqView 첫 줄) → 이번에 진짜로 닫아 둠
   const ok=await _lrMetaCommit(lr=>{ const exp=lr.deadline&&Date.now()>=new Date(lr.deadline).getTime(); if(lr.isOpen&&!exp) return false; if(newRange) _lrPushHist(lr,s,e); lr.isOpen=false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
   if(ok===true) toast(newRange?`기간을 ${s} ~ ${e}로 맞췄어요. OPEN 전에 미리 휴가를 넣을 수 있어요.`:'마감 시각을 바꿨어요.','success');
+  if(ok===true && newRange && _lrHolList(s,e).length) setTimeout(()=>lrAskHolidays(s,e), 350);   // 기간 안 평일 공휴일 — 평일처럼·주말처럼
   else if(ok==='gone') toast('휴가 신청이 진행 중이라 기간을 바꾸지 않았어요. 먼저 CLOSE 해 주세요.','error');
   else toast('기간을 저장하지 못했어요. 연결 확인 후 다시 골라 주세요.','error');
   renderLeaveReqView();
@@ -614,9 +620,37 @@ function _lrAskPop(title, bodyHtml, btns, tone){
   el.innerHTML=`<div class="lra-card" role="alertdialog" aria-modal="true" aria-labelledby="lra-t"><div class="lra-head" id="lra-t">${title}</div><div class="lra-body">${bodyHtml}</div><div class="lra-foot${btns.length>2?' three':''}">${btns.map((b,i)=>`<button type="button" class="${b.cls||'lra-cancel'}" data-i="${i}">${b.t}</button>`).join('')}</div></div>`;
   document.body.appendChild(el);
   const close=()=>el.remove();
-  el.addEventListener('click',e=>{ if(e.target===el){ close(); return; } const b=e.target.closest('button[data-i]'); if(!b) return; const f=btns[+b.dataset.i].fn; close(); if(f) f(); });
+  el.addEventListener('click',e=>{ if(e.target===el){ close(); return; } const b=e.target.closest('button[data-i]'); if(!b) return; const f=btns[+b.dataset.i].fn; close(); if(f) f(el); });
   el.addEventListener('keydown',e=>{ if(e.key==='Escape'){ e.preventDefault(); close(); } });
   (el.querySelector('.lra-ok')||el.querySelector('button')).focus();
+}
+// ── 휴가 신청 기간 안의 평일 공휴일: 평일처럼(평일 큐시트)·주말처럼 날마다 묻기(12-04 사용자) ──
+// 값은 근무 생성과 같은 settings.specialDays[날짜].news('weekday'|'weekend') — isWeekdayForm 이 봄(데스크 필요 수 _lrDeskNeed 도). 저장은 _ndCommit 병합
+function _lrHolList(rs,re){ return _lrDateList(rs,re).filter(ds=>{ const w=new Date(ds+'T00:00:00').getDay(); return w>=1&&w<=5&&!!(data.holidays&&data.holidays[ds]); }); }
+function lrAskHolidays(rs,re,from){   // from 'ws' = 작성소(날짜 칸 칩·도구 줄 단추)에서 엶
+  if(!isAdmin) return;
+  rs=rs||data.leaveReq?.rangeStart; re=re||data.leaveReq?.rangeEnd;
+  const L=_lrHolList(rs,re); if(!L.length) return;
+  const rows=L.map(ds=>{ const wd=isWeekdayForm(ds); return `<div class="lrh-row" data-ds="${ds}"><div class="lrh-d"><b>${_lrMd(ds)}</b><span>${_pEsc(String(data.holidays[ds]))}</span></div><div class="lrh-seg" role="radiogroup"><button type="button" data-v="weekday" class="${wd?'on':''}" aria-pressed="${wd}">평일처럼</button><button type="button" data-v="weekend" class="${wd?'':'on'}" aria-pressed="${!wd}">주말처럼</button></div></div>`; }).join('');
+  const body=`<p class="lra-note lrh-lead">이 기간에 공휴일이 있어요. 날마다 골라 주세요.<br><b>평일처럼</b> = 평일 큐시트(데스크 VW·CG 각 2명) · <b>주말처럼</b> = 데스크 각 1명${from==='ws'?'<br>휴가 신청 탭에서 고른 값과 같아요. 이미 짠 날은 근무 생성을 다시 해야 바뀌어요.':''}</p>${rows}`;
+  _lrAskPop(`공휴일 ${L.length}일, 평일처럼 할까요?`, body, [{t:'나중에'},{t:'저장',cls:'lra-ok',fn:el=>_lrHolSave(el,from)}], 'blue');
+  document.getElementById('lr-adj')?.querySelectorAll('.lrh-seg button').forEach(b=>b.addEventListener('click',()=>{ b.parentElement.querySelectorAll('button').forEach(x=>{ x.classList.toggle('on',x===b); x.setAttribute('aria-pressed',String(x===b)); }); }));
+}
+function _lrHolRefresh(){   // 휴가 신청 표·작성소 표 다시 그림(보고 있는 쪽만)
+  const v=typeof currentView!=='undefined'?currentView:'';
+  if(v==='leavereq') renderLeaveReqView();
+  if(v==='workshop'&&typeof renderWorkshopTable==='function'&&wsRangeStart&&wsRangeEnd) renderWorkshopTable();
+}
+async function _lrHolSave(el,from){
+  const pick={}; el.querySelectorAll('.lrh-row').forEach(r=>{ const b=r.querySelector('.lrh-seg button.on'); if(b) pick[r.dataset.ds]=b.dataset.v; });
+  if(!Object.keys(pick).length) return;
+  const put=st=>{ const sd=st.specialDays=(st.specialDays&&typeof st.specialDays==='object')?st.specialDays:{}; Object.entries(pick).forEach(([ds,v])=>{ sd[ds]={...(sd[ds]||{}),news:v}; }); };
+  if(!data.settings) data.settings={}; put(data.settings); _lrHolRefresh();   // 화면 먼저
+  const ok=await _ndCommit(rp=>{ if(!rp.settings||typeof rp.settings!=='object') rp.settings={}; put(rp.settings); }, ['settings']);
+  _lrHolRefresh();
+  const n=Object.values(pick).filter(v=>v==='weekday').length;
+  if(ok===true) toast(`공휴일 ${Object.keys(pick).length}일을 정했어요(평일처럼 ${n} · 주말처럼 ${Object.keys(pick).length-n}).${from==='ws'?' 이미 짠 날은 다시 생성하면 반영돼요.':''}`,'success');
+  else toast('저장하지 못했어요. 연결 확인 후 다시 골라 주세요.','error');
 }
 function _lrNoticeMsg(lr){ const dlTxt=lr.deadline?_fmtLrDeadline(lr.deadline):''; return `휴가 신청이 시작되었습니다. 신청 기간 ${lr.rangeStart} ~ ${lr.rangeEnd}.${dlTxt?` 마감: ${dlTxt}`:''}`; }
 function _lrSendNotice(lr){ _sendNoticePush(_lrNoticeMsg(lr), '📋 휴가 신청 안내'); toast('전 직원에게 휴가 신청 알림을 보냈어요.','success'); }

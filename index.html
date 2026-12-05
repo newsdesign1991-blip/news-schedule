@@ -55,8 +55,8 @@ window.addEventListener('error', function(e){ var t=e.target, u=t&&(t.src||t.hre
 <link rel="stylesheet" href="css/toss-common.css?v=25a65ef5">
 <link rel="stylesheet" href="css/calendar.css?v=fb8bf996">
 <link rel="stylesheet" href="css/table.css?v=8fd0b295">
-<link rel="stylesheet" href="css/modal.css?v=1d948201">
-<link rel="stylesheet" href="css/admin.css?v=8a56f85e">
+<link rel="stylesheet" href="css/modal.css?v=5f8250c3">
+<link rel="stylesheet" href="css/admin.css?v=aba95d0a">
 <link rel="stylesheet" href="css/gantt-etc.css?v=359c7443">
 <link rel="stylesheet" href="css/sheet-login.css?v=a15e1dc2">
 <link rel="stylesheet" href="css/nd-select.css?v=23fbc7fd">
@@ -482,8 +482,8 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
         </div>
         <!-- 작성소 날짜칸 팝업의 'CG 데스크 2명'과 같은 값(data.settings.specialDays[ds].deskPair) — 여기서도 보이고 저장돼야 수정 때 안 사라짐 -->
         <label class="sp-pair"><input type="checkbox" id="sp-deskpair"><span>CG 데스크 2명 <small>(8데스+5데스 · 휴일/주말용)</small></span></label>
-        <label class="sp-pair sp-news"><span>8뉴스 편성 <small>(공휴일 — 평일 편성이면 평일 인원·데스크 3개·조근·8진 + 일근)</small></span>
-          <select id="sp-news" class="form-input"><option value="">자동 — 설·추석은 주말, 그 밖의 공휴일은 평일</option><option value="weekday">평일 편성(50분)</option><option value="weekend">주말 편성</option></select></label>
+        <label class="sp-pair sp-news"><span>공휴일 평일처럼/주말처럼 <small>(평일처럼 = 평일 큐시트: 평일 인원·데스크 3개·조근·8진 + 일근 — 휴가 신청 탭에서 고른 값과 같음)</small></span>
+          <select id="sp-news" class="form-input"><option value="">자동 — 설·추석은 주말, 그 밖의 공휴일은 평일</option><option value="weekday">평일처럼 (평일 큐시트)</option><option value="weekend">주말처럼</option></select></label>
         <button class="btn btn-primary sp-save" onclick="saveSpecialDay();_spCalSync()">저장 / 수정</button>
       </div>
       <div class="sp-col sp-col-r">
@@ -797,6 +797,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
     <button class="ws-page-arrow" onclick="wsRangeNav(1)" title="다음 4주">›</button>
     <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
       <button class="tbl-btn" id="ws-info-btn" onclick="wsInfoToggle()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><rect x="3" y="3" width="18" height="18" rx="2.5"/><path d="M7 16v-4M12 16V8M17 16v-6"/></svg>참고 자료</button>
+      <button class="tbl-btn ws-hol-btn" id="ws-hol-btn" style="display:none" onclick="lrAskHolidays(wsRangeStart,wsRangeEnd,'ws')" title="이 기간 평일 공휴일을 평일처럼(평일 큐시트)/주말처럼 정하기"></button>
       <button class="tbl-btn tbl-warn" onclick="openSpecialDayModal()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M3 9h18M8 2.5v4M16 2.5v4"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg>특정일 인원</button>
       <button class="tbl-btn" onclick="exportData()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="3" x2="12" y2="15"/></svg>내보내기</button>
       <button class="tbl-btn" onclick="document.getElementById('import-file-ws').click()"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 9 12 4 17 9"/><line x1="12" y1="4" x2="12" y2="16"/></svg>가져오기</button>
@@ -1234,7 +1235,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <div class="app-version-m" id="app-version-m"></div>
 </main>
 <!-- 빌드 버전(한 곳에서 사이드바+모바일 동시 표기): 배포 때마다 이 값만 갱신 -->
-<script>(function(){var v='v2026.12.04 02:08';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
+<script>(function(){var v='v2026.12.05 22:41';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
 
 <!-- 마스터 로그인: 페이지 맨 하단 투명 버튼(보이지 않음) -->
 
@@ -1491,18 +1492,18 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
   <div id="cell-pop-opts" style="display:flex;flex-direction:column;gap:4px;"></div>
 </div>
 
-<script src="js/core.js?v=dfe2458d"></script>
+<script src="js/core.js?v=21923384"></script>
 <script src="js/project-gantt.js?v=64b2c52b"></script>
 <script src="js/nav-admin.js?v=4d18ca03"></script>
 <script src="js/home.js?v=a7ea9eb7"></script>
 <script src="js/table-view.js?v=c7c6bcb0"></script>
 <script src="js/calendar.js?v=aeb8d953"></script>
 <script src="js/generation.js?v=732459bc"></script>
-<script src="js/workshop.js?v=2947114d"></script>
+<script src="js/workshop.js?v=9e8880d0"></script>
 <script src="js/excel-import.js?v=a4bb5d9c"></script>
 <script src="js/events.js?v=291f1d5a"></script>
 <script src="js/publish.js?v=a6c0e575"></script>
-<script src="js/leave-request.js?v=1ccf4ae6"></script>
+<script src="js/leave-request.js?v=68f9ddfd"></script>
 <script src="js/staff.js?v=f01496d9"></script>
 <script src="js/admin.js?v=04eecb64"></script>
 <script src="js/cell-edit.js?v=fb89a6eb"></script>
@@ -1516,7 +1517,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <script src="js/pull-refresh.js?v=a1b4c3d8"></script>
 <script src="js/nd-select.js?v=07611e9c"></script>
 <script src="js/nd-people.js?v=7bba13fe"></script>
-<script src="js/nd-cal.js?v=e3d3ed58"></script>
+<script src="js/nd-cal.js?v=db7d9601"></script>
 <script src="js/nd-comments.js?v=1008c431"></script>
 <script src="js/meal.js?v=8b688639"></script>
 <script src="js/alarms.js?v=be8d8230"></script>

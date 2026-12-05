@@ -623,9 +623,9 @@ function openDaySpecial(ds, ev) {
       CG 데스크 2명 (8데스+5데스) <span style="color:var(--muted);">— 휴일/주말용</span>
     </label>
     <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);margin-bottom:9px;">
-      <span style="flex:none;">8뉴스 편성</span>
+      <span style="flex:none;">공휴일</span>
       <select id="dsp-news" style="flex:1;min-width:0;padding:4px 6px;font-size:11px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);">
-        <option value="" ${!sp.news?'selected':''}>자동(설·추석=주말)</option><option value="weekday" ${sp.news==='weekday'?'selected':''}>평일 편성(50분)</option><option value="weekend" ${sp.news==='weekend'?'selected':''}>주말 편성</option>
+        <option value="" ${!sp.news?'selected':''}>자동(설·추석=주말)</option><option value="weekday" ${sp.news==='weekday'?'selected':''}>평일처럼 (평일 큐시트)</option><option value="weekend" ${sp.news==='weekend'?'selected':''}>주말처럼</option>
       </select>
     </label>
     <div style="display:flex;gap:5px;margin-bottom:7px;">

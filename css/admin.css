@@ -489,3 +489,12 @@ html.nd-app .ws-info.wi-win .wi-close { display:none; }
 [data-theme="dark"] .hw-del:hover { background:rgba(248,113,113,.28); }
 /* 근무표 PC 앱에서만 쓰는 탭(휴일 사전근무 — WISE 자동 입력)은 웹·휴대폰에선 숨김 */
 html:not(.nd-app) .admin-tab.nd-app-only { display:none; }
+/* 작성소 날짜 칸 — 평일 공휴일 평일처럼/주말처럼 칩(js/workshop.js, 누르면 lrAskHolidays) */
+.excel-table td.date-td .ws-hol-chip { margin-top:2px; padding:0 5px; height:15px; line-height:13px; border-radius:999px; font-size:9px; font-weight:800; cursor:pointer; white-space:nowrap; font-family:inherit; }
+.excel-table td.date-td .ws-hol-chip.wd { border:1px solid rgba(47,111,228,.35); background:rgba(47,111,228,.10); color:#2f6fe4; }
+.excel-table td.date-td .ws-hol-chip.we { border:1px solid rgba(229,72,77,.35); background:rgba(229,72,77,.10); color:#d23f35; }
+.excel-table td.date-td .ws-hol-chip:hover { filter:brightness(.95); }
+[data-theme="dark"] .excel-table td.date-td .ws-hol-chip.wd { color:#8fb4ff; }
+[data-theme="dark"] .excel-table td.date-td .ws-hol-chip.we { color:#fca5a5; }
+.tbl-btn.ws-hol-btn { color:#2f6fe4; border-color:rgba(47,111,228,.35); }
+[data-theme="dark"] .tbl-btn.ws-hol-btn { color:#8fb4ff; }

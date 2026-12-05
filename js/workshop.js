@@ -149,6 +149,9 @@ function renderWorkshopTable() {
   const dates=[];
   const cur=new Date(wsRangeStart+'T00:00:00'), endD=new Date(wsRangeEnd+'T00:00:00');
   while(cur<=endD){dates.push(new Date(cur));cur.setDate(cur.getDate()+1);}
+  { const hb=document.getElementById('ws-hol-btn');   // 이 기간 평일 공휴일 — 평일처럼/주말처럼 다시 고르기(휴가 신청 탭과 같은 창 lrAskHolidays)
+    if(hb){ const HL=(typeof _lrHolList==='function')?_lrHolList(wsRangeStart,wsRangeEnd):[], a=HL.filter(d=>isWeekdayForm(d)).length;
+      hb.style.display=HL.length?'':'none'; if(HL.length) hb.textContent=`공휴일 ${HL.length}일 · 평일처럼 ${a} · 주말처럼 ${HL.length-a}`; } }
 
   function empFirst(arr){return [...arr].sort((a,b)=>(a.employmentType==='freelancer'?1:0)-(b.employmentType==='freelancer'?1:0));}
   const _gs = dept => empFirst(getStaff(dept, wsRangeStart).filter(s=>_freelancerActiveInRange(s,dates)));
@@ -287,7 +290,7 @@ function renderWorkshopTable() {
     tbody+=`<tr class="${isWeekend||isHoliday?'weekend':''} ${isHoliday?'holiday':''} ${isToday?'today-row':''} ${_missHi?'ws-miss':''}">`;
     const shortHoliWs=holidayName.length>4?holidayName.slice(0,4)+'…':holidayName;
     const _isSp = !!(data.settings.specialDays||{})[dateStr];
-    tbody+=`<td class="date-td${_missHi?' ws-miss-date':''}" onclick="openDaySpecial('${dateStr}', event)" style="cursor:pointer;${_isSp?'box-shadow:inset 3px 0 0 #f0a500;':''}" title="${_miss.length?'부족: '+_miss.join(', ')+' — ':''}${_isSp?'특정일 인원 지정됨 — 클릭하여 수정':'클릭: 적정 인원/상세 편집'}">${dm}/${dd}${_isSp?'<span style="color:#f0a500;">📌</span>':''}${isHoliday?`<br><span style="font-size:8px;color:#a8657f;white-space:nowrap;">${shortHoliWs}</span>`:''}</td>`;
+    tbody+=`<td class="date-td${_missHi?' ws-miss-date':''}" onclick="openDaySpecial('${dateStr}', event)" style="cursor:pointer;${_isSp?'box-shadow:inset 3px 0 0 #f0a500;':''}" title="${_miss.length?'부족: '+_miss.join(', ')+' — ':''}${_isSp?'특정일 인원 지정됨 — 클릭하여 수정':'클릭: 적정 인원/상세 편집'}">${dm}/${dd}${_isSp?'<span style="color:#f0a500;">📌</span>':''}${isHoliday?`<br><span style="font-size:8px;color:#a8657f;white-space:nowrap;">${shortHoliWs}</span>`:''}${isHoliday&&!isWeekend?(()=>{ const _hw=isWeekdayForm(dateStr); return `<br><button type="button" class="ws-hol-chip ${_hw?'wd':'we'}" onclick="event.stopPropagation();lrAskHolidays(wsRangeStart,wsRangeEnd,'ws')" title="공휴일 — ${_hw?'평일처럼(평일 큐시트)':'주말처럼'} · 눌러서 바꾸기">${_hw?'평일':'주말'}</button>`; })():''}</td>`;   // 평일 공휴일: 평일처럼/주말처럼(settings.specialDays[날짜].news — 휴가 신청 탭에서 고른 값 그대로, 근무 생성도 이 값)
     tbody+=`<td class="dow-td ${dowClass}">${DOW_KR[dow]}</td>`;
 
     // VW cells
