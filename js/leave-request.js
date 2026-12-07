@@ -755,6 +755,15 @@ async function _lrRpcApply(batch,admin){
   if(j&&j.ok===false)return 'reject';   // 닫힘·마감·기간 바뀜 — 예전 방식처럼 대기 그대로 두고 false
   throw Error('rpc');
 }
+// 서버 함수로 저장한 뒤 이 기기 서버 사본(_ndSrv, data-save.js) 맞추기(12-07 사용자 '저장하고 닫기 뒤 표에서 없어져 보임, 새로고침해야 나옴').
+// 사본이 저장 직전 판(base)이면 → leaveReq·저장 번호만 바꿔 저장 뒤 판을 그대로 만듦(다시 안 받음).
+// 그보다 옛것이면(그사이 남이 저장) → 사본을 비움 → 다음 다시 불러오기는 서버에서 새로 받음(옛 사본으로 되돌리지 않음)
+function _lrSrvAfterRpc(j,base){
+  try{
+    if(_ndSrv.json){ const p=JSON.parse(_ndSrv.json); if(p&&(Number(p._dataRevision)||0)===base){ p.leaveReq=j.leaveReq; p._dataRevision=Number(j.rev)||0; _ndSrvSet(j.updated_at,JSON.stringify(p)); return; } }
+    _ndSrv={ua:null,json:null};
+  }catch(e){ try{_ndSrv={ua:null,json:null};}catch(_){} }
+}
 async function _lrDrainChanges(scope,admin){
   if(isAdminTest){_lrPending={};_lrPersistPending();return true;}
   let failures=0;
@@ -769,6 +778,7 @@ async function _lrDrainChanges(scope,admin){
         if(scope!==_lrPendingKey()||scope!==_lrScope)return false;
         for(const [key,op]of batch)if(_lrPending[key]?.version===op.version)delete _lrPending[key];
         const base=Number(j.base)||0,saved={updated_at:j.updated_at,payload:{_dataRevision:Number(j.rev)||0,leaveReq:j.leaveReq}};
+        _lrSrvAfterRpc(j,base);   // 서버 사본(_ndSrv)도 저장 뒤 판으로 — 안 맞추면 뒤이은 다시 불러오기가 저장 전 사본을 써서 방금 신청이 사라져 보임(12-07)
         if((data._dataRevision||0)<saved.payload._dataRevision)data.leaveReq=j.leaveReq;_lrOverlayPending();_lrPersistPending();
         if(!_lrMergeChain)_lrMergeChain={base,saved};else{if(base!==(_lrMergeChain.saved.payload._dataRevision||0))_lrMergeChain.broken=true;_lrMergeChain.saved=saved;}
         try{localStorage.setItem(STORE_KEY,JSON.stringify(data));}catch{}
