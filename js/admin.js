@@ -657,15 +657,25 @@ async function isPushSubscribed() {
 }
 // (12-10 갤럭시 '켜기 눌러도 반응 없음') 단계마다 시간 제한 + 누르자마자 '켜는 중' + 실패 이유를 알림 설정 창 글자로 남김(토스트는 한 줄이라 잘림)
 function _pushStep(p, ms, code) { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(code), { _code: code })), ms); })]).finally(() => clearTimeout(t)); }
-function _pushStatusMsg(msg, color) { const s = document.getElementById('us-push-status'); if (s) { s.textContent = msg; s.style.color = color || 'var(--muted)'; s.style.whiteSpace = 'normal'; } }
+function _pushStatusMsg(msg, color, alt) { const s = document.getElementById('us-push-status'); if (s) { s.textContent = msg; s.style.color = color || 'var(--muted)'; s.style.whiteSpace = 'normal'; if (alt && _pushAltOk()) s.insertAdjacentHTML('beforeend', '<button type="button" class="ns-btn ns-btn-primary" style="margin-top:10px;width:100%;" onclick="_pushOpenInBrowser()">브라우저에서 알림 허용하기</button>'); } }
+// (12-10 이종정 갤럭시: 휴대폰 앱 알림은 다 켜져 있는데 앱 화면에서 허용 창이 안 뜨고 멈춤) 앱(주소창 없는 화면)에선 허용 창이 막혀도 브라우저 탭에선 뜸 →
+// 같은 브라우저(삼성 인터넷/크롬)로 ?nd_perm=1 을 열어 거기서 허용(js/a2hs.js _ndPermPage) → 같은 사이트라 허용이 앱에도 적용 → 앱으로 돌아와 다시 켜기
+function _pushAltOk() { let sa = false; try { sa = matchMedia('(display-mode: standalone)').matches; } catch(_){} return sa && /Android/.test(navigator.userAgent); }
+function _pushOpenInBrowser() {
+  const pkg = /SamsungBrowser/.test(navigator.userAgent) ? 'com.sec.android.app.sbrowser' : 'com.android.chrome';
+  location.href = 'intent://' + location.host + location.pathname + '?nd_perm=1#Intent;scheme=https;package=' + pkg + ';end';
+}
 function _swActive(reg) {   // 이 등록의 서비스워커가 켜질 때까지(ready 는 다른 범위면 영영 안 끝날 수 있어 직접 봄)
   if (reg.active) return Promise.resolve(reg);
   const w = reg.installing || reg.waiting;
   if (!w) return navigator.serviceWorker.ready.then(() => reg);
   return new Promise((res, rej) => { w.addEventListener('statechange', () => { if (w.state === 'activated' || reg.active) res(reg); else if (w.state === 'redundant') rej(Object.assign(new Error('sw-redundant'), { _code: 'sw' })); }); });
 }
+function _pushBrowserTag() { const u = navigator.userAgent, m = u.match(/SamsungBrowser\/(\d+)/) || u.match(/Chrome\/(\d+)/); let sa = false; try { sa = matchMedia('(display-mode: standalone)').matches; } catch(_){} return (m ? (m[0].startsWith('Samsung') ? 'SI' : 'CR') + m[1] : 'etc') + (sa ? '·앱' : '·웹'); }
+// 허용 창은 누른 '바로 그 순간'(await 전에) 물어야 함 — 삼성 인터넷 등은 잠깐이라도 기다린 뒤 물으면 창을 안 띄우고 영영 기다림(12-10 이종정 갤럭시 '알림 켜는 중…'에서 멈춤)
+function _pushAskPerm() { return new Promise(res => { try { const r = Notification.requestPermission(res); if (r && r.then) r.then(res, () => res('default')); } catch(e) { res('default'); } }); }
 function _pushFailMsg(e, step) {
-  const code = (e && e._code) || '', nm = (e && e.name && e.name !== 'Error') ? e.name : '', why = ' [' + step + (nm ? ':' + nm : '') + (code && code !== step ? ':' + code : '') + ']';
+  const code = (e && e._code) || '', nm = (e && e.name && e.name !== 'Error') ? e.name : '', why = ' [' + step + (nm ? ':' + nm : '') + (code && code !== step ? ':' + code : '') + ' · ' + _pushBrowserTag() + ']';
   if (code === 'denied' || nm === 'NotAllowedError') return '휴대폰에서 알림이 막혀 있어요. 휴대폰 설정 → 애플리케이션 → "근무표"(없으면 Chrome 또는 삼성 인터넷) → 알림 → 허용으로 바꾼 뒤 다시 눌러 주세요.' + why;
   if (code === 'perm') return '알림 허용 창이 뜨지 않았어요. 앱을 완전히 닫았다가 다시 열고 눌러 주세요. 그래도 안 되면 휴대폰 설정 → 애플리케이션 → "근무표"(또는 Chrome·삼성 인터넷) → 알림 → 허용.' + why;
   if (step === 'sw') return '알림 준비가 끝나지 않았어요. 앱을 완전히 닫았다가(최근 앱에서 밀어 끄기) 다시 열고 눌러 주세요.' + why;
@@ -688,8 +698,9 @@ async function enablePush() {
     if (perm === 'denied') throw Object.assign(new Error('denied'), { _code: 'denied' });
     if (perm !== 'granted') {
       _pushStatusMsg('알림 허용 창이 뜨면 [허용]을 눌러 주세요.', '#2563eb');
-      hintT = setTimeout(() => _pushStatusMsg('허용 창이 안 보이면 화면 위·아래에 작은 종 모양/알림 막대가 있는지 봐 주세요. 없으면 앱을 닫았다 다시 열고 눌러 주세요.', '#c2410c'), 7000);
-      perm = await _pushStep(Notification.requestPermission(), 60000, 'perm');
+      hintT = setTimeout(() => _pushStatusMsg((_pushAltOk() ? '허용 창이 안 떠요? 아래 [브라우저에서 알림 허용하기]를 눌러 주세요. 그래도 안 되면 ' : '허용 창이 안 떠요? ') + '휴대폰 설정 → 애플리케이션 → "근무표"(없으면 ' + (/SamsungBrowser/.test(navigator.userAgent) ? '삼성 인터넷' : 'Chrome') + ') → 알림 → 허용으로 켠 뒤, 여기로 돌아와 다시 눌러 주세요. [' + _pushBrowserTag() + ']', '#c2410c', true), 6000);
+      const ask = window._ndPermAsk || _pushAskPerm(); window._ndPermAsk = null;
+      perm = await _pushStep(ask, 30000, 'perm');
       clearTimeout(hintT);
     }
     if (perm !== 'granted') throw Object.assign(new Error(perm), { _code: perm === 'denied' ? 'denied' : 'perm' });
@@ -726,7 +737,7 @@ async function enablePush() {
     clearTimeout(hintT); _pushBusy = false;
     if (btn) { btn.disabled = false; btn.style.opacity = ''; }
     await _refreshUserSettingsModal();
-    if (failMsg) _pushStatusMsg(failMsg, '#d65a52');   // 새로 그린 뒤에 덮어써서 남김
+    if (failMsg) _pushStatusMsg(failMsg, '#d65a52', step === 'perm');   // 새로 그린 뒤에 덮어써서 남김(허용 창 문제면 브라우저에서 허용 버튼)
     window._ndPushFail = failMsg;   // 첫 안내 카드(js/onboard.js)도 같은 이유를 보여 줌
   }
 }
@@ -772,6 +783,7 @@ async function _pushSavePrefsNow(onlyIfChanged) {
 }
 // want = 버튼에 쓰여 있던 것('on'·'off') — 그대로만 함(10-20: 라벨이 늦게 바뀐 '켜기'를 눌렀는데 실제론 켜져 있어 꺼져 버리던 일 막음). 끌 때는 한 번 묻기
 async function togglePush(want) {
+  if (want === 'on' && !ND_APP && _pushSupported() && Notification.permission === 'default' && !_pushBusy) window._ndPermAsk = _pushAskPerm();   // 누른 그 순간에 허용 창(위 _pushAskPerm 설명)
   const on = await isPushSubscribed();
   if (want === 'on') { if (!on) return enablePush(); toast('이미 알림이 켜져 있어요.','success'); renderMySchedule(); return _refreshUserSettingsModal(); }
   if (want === 'off') {
