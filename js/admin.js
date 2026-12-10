@@ -657,7 +657,20 @@ async function isPushSubscribed() {
 }
 // (12-10 갤럭시 '켜기 눌러도 반응 없음') 단계마다 시간 제한 + 누르자마자 '켜는 중' + 실패 이유를 알림 설정 창 글자로 남김(토스트는 한 줄이라 잘림)
 function _pushStep(p, ms, code) { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(code), { _code: code })), ms); })]).finally(() => clearTimeout(t)); }
-function _pushStatusMsg(msg, color, alt) { const s = document.getElementById('us-push-status'); if (s) { s.textContent = msg; s.style.color = color || 'var(--muted)'; s.style.whiteSpace = 'normal'; if (alt && _pushAltOk()) s.insertAdjacentHTML('beforeend', '<button type="button" class="ns-btn ns-btn-primary" style="margin-top:10px;width:100%;" onclick="_pushOpenInBrowser()">브라우저에서 알림 허용하기</button>'); } }
+function _pushStatusMsg(msg, color, alt) {
+  const s = document.getElementById('us-push-status'); if (!s) return;
+  s.textContent = msg; s.style.color = color || 'var(--muted)'; s.style.whiteSpace = 'normal';
+  if (!alt) return;
+  const B = (fn, t, pri) => '<button type="button" class="ns-btn' + (pri ? ' ns-btn-primary' : '') + '" style="margin-top:8px;width:100%;" onclick="' + fn + '()">' + t + '</button>';
+  if (_pushIsSamsung()) s.insertAdjacentHTML('beforeend', B('_pushOpenChrome', '크롬으로 열기', true) + B('_pushCopyUrl', '근무표 주소 복사'));
+  else if (_pushAltOk()) s.insertAdjacentHTML('beforeend', B('_pushOpenInBrowser', '브라우저에서 알림 허용하기', true));
+}
+// (12-10 사용자 확인) 삼성 인터넷으로 설치한 근무표는 알림 허용 창이 안 뜨는 경우가 있음 — 같은 폰에서 크롬으로 설치하니 한 번에 됨 → 알림이 안 켜지면 '크롬에서 이 주소를 열고 설치' 안내
+function _pushIsSamsung() { return /SamsungBrowser/.test(navigator.userAgent); }
+function _pushSiteUrl() { try { if (typeof _nbSiteUrl === 'function') return _nbSiteUrl(); } catch(_){} return location.origin + location.pathname; }
+const _PUSH_CHROME_HOW = '크롬에서 근무표 주소를 열고 설치해 주세요 (크롬 오른쪽 위 ⋮ → 홈 화면에 추가 → 설치). 그다음 크롬으로 설치한 근무표에서 알림을 켜면 돼요.';
+function _pushOpenChrome() { const u = new URL(_pushSiteUrl()); location.href = 'intent://' + u.host + u.pathname + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u.href) + ';end'; }
+function _pushCopyUrl() { const u = _pushSiteUrl(); const ok = () => toast('주소를 복사했어요. 크롬 주소창에 붙여 넣어 주세요.', 'success'); try { navigator.clipboard.writeText(u).then(ok, () => prompt('이 주소를 복사해 크롬 주소창에 붙여 넣어 주세요', u)); } catch(_) { prompt('이 주소를 복사해 크롬 주소창에 붙여 넣어 주세요', u); } }
 // (12-10 이종정 갤럭시: 휴대폰 앱 알림은 다 켜져 있는데 앱 화면에서 허용 창이 안 뜨고 멈춤) 앱(주소창 없는 화면)에선 허용 창이 막혀도 브라우저 탭에선 뜸 →
 // 같은 브라우저(삼성 인터넷/크롬)로 ?nd_perm=1 을 열어 거기서 허용(js/a2hs.js _ndPermPage) → 같은 사이트라 허용이 앱에도 적용 → 앱으로 돌아와 다시 켜기
 function _pushAltOk() { let sa = false; try { sa = matchMedia('(display-mode: standalone)').matches; } catch(_){} return sa && /Android/.test(navigator.userAgent); }
@@ -676,6 +689,7 @@ function _pushBrowserTag() { const u = navigator.userAgent, m = u.match(/Samsung
 function _pushAskPerm() { return new Promise(res => { try { const r = Notification.requestPermission(res); if (r && r.then) r.then(res, () => res('default')); } catch(e) { res('default'); } }); }
 function _pushFailMsg(e, step) {
   const code = (e && e._code) || '', nm = (e && e.name && e.name !== 'Error') ? e.name : '', why = ' [' + step + (nm ? ':' + nm : '') + (code && code !== step ? ':' + code : '') + ' · ' + _pushBrowserTag() + ']';
+  if (step === 'perm' && _pushIsSamsung()) return '삼성 인터넷에서는 알림 허용이 안 되는 경우가 있어요. ' + _PUSH_CHROME_HOW + why;
   if (code === 'denied' || nm === 'NotAllowedError') return '휴대폰에서 알림이 막혀 있어요. 휴대폰 설정 → 애플리케이션 → "근무표"(없으면 Chrome 또는 삼성 인터넷) → 알림 → 허용으로 바꾼 뒤 다시 눌러 주세요.' + why;
   if (code === 'perm') return '알림 허용 창이 뜨지 않았어요. 앱을 완전히 닫았다가 다시 열고 눌러 주세요. 그래도 안 되면 휴대폰 설정 → 애플리케이션 → "근무표"(또는 Chrome·삼성 인터넷) → 알림 → 허용.' + why;
   if (step === 'sw') return '알림 준비가 끝나지 않았어요. 앱을 완전히 닫았다가(최근 앱에서 밀어 끄기) 다시 열고 눌러 주세요.' + why;
@@ -698,7 +712,7 @@ async function enablePush() {
     if (perm === 'denied') throw Object.assign(new Error('denied'), { _code: 'denied' });
     if (perm !== 'granted') {
       _pushStatusMsg('알림 허용 창이 뜨면 [허용]을 눌러 주세요.', '#2563eb');
-      hintT = setTimeout(() => _pushStatusMsg((_pushAltOk() ? '허용 창이 안 떠요? 아래 [브라우저에서 알림 허용하기]를 눌러 주세요. 그래도 안 되면 ' : '허용 창이 안 떠요? ') + '휴대폰 설정 → 애플리케이션 → "근무표"(없으면 ' + (/SamsungBrowser/.test(navigator.userAgent) ? '삼성 인터넷' : 'Chrome') + ') → 알림 → 허용으로 켠 뒤, 여기로 돌아와 다시 눌러 주세요. [' + _pushBrowserTag() + ']', '#c2410c', true), 6000);
+      hintT = setTimeout(() => _pushStatusMsg(_pushIsSamsung() ? '허용 창이 안 떠요? 삼성 인터넷에서는 알림 허용이 안 되는 경우가 있어요. ' + _PUSH_CHROME_HOW + ' [' + _pushBrowserTag() + ']' : (_pushAltOk() ? '허용 창이 안 떠요? 아래 [브라우저에서 알림 허용하기]를 눌러 주세요. 그래도 안 되면 ' : '허용 창이 안 떠요? ') + '휴대폰 설정 → 애플리케이션 → "근무표"(없으면 ' + (/SamsungBrowser/.test(navigator.userAgent) ? '삼성 인터넷' : 'Chrome') + ') → 알림 → 허용으로 켠 뒤, 여기로 돌아와 다시 눌러 주세요. [' + _pushBrowserTag() + ']', '#c2410c', true), 6000);
       const ask = window._ndPermAsk || _pushAskPerm(); window._ndPermAsk = null;
       perm = await _pushStep(ask, 30000, 'perm');
       clearTimeout(hintT);
