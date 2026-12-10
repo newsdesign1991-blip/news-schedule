@@ -655,20 +655,54 @@ async function isPushSubscribed() {
     return !!(await reg.pushManager.getSubscription());
   } catch(_) { return false; }
 }
+// (12-10 갤럭시 '켜기 눌러도 반응 없음') 단계마다 시간 제한 + 누르자마자 '켜는 중' + 실패 이유를 알림 설정 창 글자로 남김(토스트는 한 줄이라 잘림)
+function _pushStep(p, ms, code) { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(Object.assign(new Error(code), { _code: code })), ms); })]).finally(() => clearTimeout(t)); }
+function _pushStatusMsg(msg, color) { const s = document.getElementById('us-push-status'); if (s) { s.textContent = msg; s.style.color = color || 'var(--muted)'; s.style.whiteSpace = 'normal'; } }
+function _swActive(reg) {   // 이 등록의 서비스워커가 켜질 때까지(ready 는 다른 범위면 영영 안 끝날 수 있어 직접 봄)
+  if (reg.active) return Promise.resolve(reg);
+  const w = reg.installing || reg.waiting;
+  if (!w) return navigator.serviceWorker.ready.then(() => reg);
+  return new Promise((res, rej) => { w.addEventListener('statechange', () => { if (w.state === 'activated' || reg.active) res(reg); else if (w.state === 'redundant') rej(Object.assign(new Error('sw-redundant'), { _code: 'sw' })); }); });
+}
+function _pushFailMsg(e, step) {
+  const code = (e && e._code) || '', nm = (e && e.name && e.name !== 'Error') ? e.name : '', why = ' [' + step + (nm ? ':' + nm : '') + (code && code !== step ? ':' + code : '') + ']';
+  if (code === 'denied' || nm === 'NotAllowedError') return '휴대폰에서 알림이 막혀 있어요. 휴대폰 설정 → 애플리케이션 → "근무표"(없으면 Chrome 또는 삼성 인터넷) → 알림 → 허용으로 바꾼 뒤 다시 눌러 주세요.' + why;
+  if (code === 'perm') return '알림 허용 창이 뜨지 않았어요. 앱을 완전히 닫았다가 다시 열고 눌러 주세요. 그래도 안 되면 휴대폰 설정 → 애플리케이션 → "근무표"(또는 Chrome·삼성 인터넷) → 알림 → 허용.' + why;
+  if (step === 'sw') return '알림 준비가 끝나지 않았어요. 앱을 완전히 닫았다가(최근 앱에서 밀어 끄기) 다시 열고 눌러 주세요.' + why;
+  if (step === 'sub') return '휴대폰 알림 서버(구글)에 연결이 안 돼요. 와이파이↔데이터를 바꿔서 다시 눌러 보세요. 계속 안 되면 Play 스토어에서 Chrome·Google Play 서비스를 업데이트해 주세요.' + why;
+  return '알림을 켜지 못했어요: ' + ((e && e.message) || '알 수 없는 오류') + why;
+}
+let _pushBusy = false;
 async function enablePush() {
   if (!currentUser || !currentUser.staffId) { toast('먼저 이름으로 로그인하세요.','error'); return; }
   if (!_pushSupported()) { toast('이 브라우저는 푸시 미지원입니다. 아이폰은 Safari에서 "홈 화면에 추가" 후 사용하세요.','error'); return; }
   if (ND_APP) return _appPushEnable();
+  if (_pushBusy) return;   // 반응 없어 보여 여러 번 눌러도 한 번만
+  _pushBusy = true;
+  const btn = document.getElementById('us-push-toggle-btn');
+  if (btn) { btn.disabled = true; btn.style.opacity = '.6'; btn.textContent = '알림 켜는 중…'; }
+  let step = 'perm', failMsg = '', hintT = 0;
   try {
-    const reg = await navigator.serviceWorker.register('sw.js');
-    await navigator.serviceWorker.ready;
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') { toast('알림 권한이 거부되었습니다.','error'); return; }
-    // iOS 등에서 옛 구독이 무효화돼도 로컬엔 남아있어, 그걸 재사용하면 죽은 endpoint를 다시 저장하게 됨.
+    // 1) 권한부터 — 누른 바로 그때 물어야 갤럭시 크롬이 허용 창을 띄움(전엔 서비스워커를 먼저 기다려 늦게 물어서 조용히 막히거나 멈춤)
+    let perm = Notification.permission;
+    if (perm === 'denied') throw Object.assign(new Error('denied'), { _code: 'denied' });
+    if (perm !== 'granted') {
+      _pushStatusMsg('알림 허용 창이 뜨면 [허용]을 눌러 주세요.', '#2563eb');
+      hintT = setTimeout(() => _pushStatusMsg('허용 창이 안 보이면 화면 위·아래에 작은 종 모양/알림 막대가 있는지 봐 주세요. 없으면 앱을 닫았다 다시 열고 눌러 주세요.', '#c2410c'), 7000);
+      perm = await _pushStep(Notification.requestPermission(), 60000, 'perm');
+      clearTimeout(hintT);
+    }
+    if (perm !== 'granted') throw Object.assign(new Error(perm), { _code: perm === 'denied' ? 'denied' : 'perm' });
+    // 2) 서비스워커
+    step = 'sw'; _pushStatusMsg('알림 연결 중… (1/2)', '#2563eb');
+    const reg = await _pushStep(navigator.serviceWorker.register('sw.js').then(_swActive), 15000, 'sw');
+    // 3) 구독 — iOS 등에서 옛 구독이 무효화돼도 로컬엔 남아있어, 그걸 재사용하면 죽은 endpoint를 다시 저장하게 됨.
     // → 켤 때마다 기존 구독을 해지하고 새 구독을 만들어 항상 유효한 endpoint를 보장한다.
-    const _old = await reg.pushManager.getSubscription();
-    if (_old) { try { await _old.unsubscribe(); } catch(_){} }
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:_urlB64ToUint8(VAPID_PUBLIC) });
+    step = 'sub'; _pushStatusMsg('알림 연결 중… (2/2)', '#2563eb');
+    const _old = await _pushStep(reg.pushManager.getSubscription(), 10000, 'sub').catch(() => null);
+    if (_old) { try { await _pushStep(_old.unsubscribe(), 8000, 'sub'); } catch(_){} }
+    const sub = await _pushStep(reg.pushManager.subscribe({ userVisibleOnly:true, applicationServerKey:_urlB64ToUint8(VAPID_PUBLIC) }), 25000, 'sub');
+    step = 'save';
     const j = sub.toJSON();
     // 같은 사람(staff_id)의 기존 구독을 전부 제거 후 새로 삽입 → 옛 endpoint 잔존으로 인한 중복 알림 방지
     await fetch(`${SB_URL}/rest/v1/push_subs?staff_id=eq.${encodeURIComponent(currentUser.staffId)}&endpoint=not.like.ndapp*`, { method:'DELETE', headers:SB_HEADERS }).catch(()=>{});   // PC 앱 구독(ndapp:…)은 남김
@@ -684,8 +718,17 @@ async function enablePush() {
     try { localStorage.setItem('nd_prefs_synced', j.endpoint + '|' + currentUser.staffId + '|' + JSON.stringify(getUserNotify())); } catch(_){}   // 이 설정으로 서버에 저장됨(_pushSavePrefs가 다시 안 보냄)
     toast('알림이 켜졌습니다 🔔','success');
     renderMySchedule();
-    _refreshUserSettingsModal();
-  } catch(e) { console.warn('enablePush', e); toast('알림 설정 실패: '+e.message,'error'); }
+  } catch(e) {
+    console.warn('enablePush', step, e);
+    failMsg = step === 'save' ? '알림 설정 실패: ' + e.message : _pushFailMsg(e, step);
+    toast('알림을 켜지 못했어요 — 알림 설정 아래 안내를 봐 주세요','error');
+  } finally {
+    clearTimeout(hintT); _pushBusy = false;
+    if (btn) { btn.disabled = false; btn.style.opacity = ''; }
+    await _refreshUserSettingsModal();
+    if (failMsg) _pushStatusMsg(failMsg, '#d65a52');   // 새로 그린 뒤에 덮어써서 남김
+    window._ndPushFail = failMsg;   // 첫 안내 카드(js/onboard.js)도 같은 이유를 보여 줌
+  }
 }
 async function disablePush() {
   if (ND_APP) return _appPushDisable();
