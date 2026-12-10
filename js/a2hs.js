@@ -12,7 +12,7 @@ function _isStandalone(){ return window.matchMedia('(display-mode: standalone)')
 function _a2hsKind(){
   const ua=navigator.userAgent;
   if(/iPad|iPhone|iPod/.test(ua) || (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)) return 'ios';   // iPadOS13+ 포함
-  if(/Android/.test(ua)) return /SamsungBrowser/.test(ua)?'samsung':'android';   // 삼성 인터넷도 앱 설치·푸시 됨(주소창 설치 아이콘). 메뉴 '현재 페이지 추가 → 홈 화면'은 바로가기라 안내에서 빼라고 함
+  if(/Android/.test(ua)) return /SamsungBrowser/.test(ua)?'samsung':'android';   // 삼성 인터넷도 앱 설치·푸시 됨(맨 아래 ⋮ → 현재 페이지 추가 → 웹 앱으로 설치, 12-10 / 옛 설명: 주소창 설치 아이콘). 메뉴 '현재 페이지 추가 → 홈 화면'은 바로가기라 안내에서 빼라고 함
   return '';
 }
 function _initA2HS(){
@@ -33,7 +33,7 @@ function _a2hsFill(){
   if(k==='ios'){
     guide.innerHTML='아이폰·아이패드는 <b style="color:#d65a52;">홈 화면에 추가해야 알림</b>을 받을 수 있어요.<br><br>① <b>사파리</b> 아래 주소창 안 왼쪽 '+key('≡')+' 누르기<br>② '+key('공유')+' → 뜬 창을 위로 쓸어올려 '+key('홈 화면에 추가')+'<br>③ <b>웹 앱으로 열기</b> 켜고 오른쪽 위 <b>추가</b>'+note('※ 맨 아래에 버튼 줄이 있는 아이폰은 가운데 공유 버튼부터');
   } else if(k==='samsung'){
-    guide.innerHTML='갤럭시는 <b>삼성 인터넷</b>에서 바로 <b style="color:#d65a52;">앱으로 설치</b>할 수 있어요.<br><br>① 주소창 오른쪽, 새로고침 옆 '+key('설치')+' 아이콘<br>② 뜨는 창에서 <b>설치</b><br>③ 새로 생긴 <b>근무표</b>로 열고 알림 켜기'+note('※ ≡ 메뉴 → 현재 페이지 추가 → 홈 화면은 바로가기라 안 돼요');
+    guide.innerHTML='갤럭시는 <b>삼성 인터넷</b>에서 <b style="color:#d65a52;">웹 앱으로 설치</b>해야 알림을 받기 편해요.<br><br>① 화면 맨 아래 가장 오른쪽 '+key('⋮')+'<br>② '+key('⊕ 현재 페이지 추가')+'<br>③ '+key('웹 앱으로 설치')+' (설치 창이 뜨면 <b>설치</b>)'+note('※ 같은 창의 홈 화면·빠른 실행·북마크는 절대 누르지 마세요 — 바로가기라 안 돼요');
   } else {
     guide.innerHTML='안드로이드는 <b style="color:#d65a52;">앱으로 설치</b>하면 알림을 받기 편해요.<br><br>① <b>크롬</b> 주소창 오른쪽 '+key('⋮')+' 메뉴<br>② '+key('앱 설치')+' 또는 <b>홈 화면에 추가</b><br>③ <b>설치</b> (바로가기 만들기 말고)'+note('※ 갤럭시는 삼성 인터넷으로 열어도 돼요');
   }

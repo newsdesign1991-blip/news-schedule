@@ -1,7 +1,7 @@
 /* [모듈] js/onboard.js — 처음 로그인했을 때 '알림 켜기' 안내 + '휴대폰·앱으로 쓰기' 안내 화면 | 로드 순서 = dashboard.html의 <script> 순서(바꾸지 말 것)
    알림 켜기(10-20 요청): 이름으로 로그인한 뒤, 이 기기에서 알림이 꺼져 있으면 한 번(나중에 = 7일 뒤 다시). 켜기는 js/admin.js togglePush(웹 푸시·PC 앱 우편함 공통).
      아이폰 사파리(홈 화면 앱 아님)처럼 알림을 못 받는 곳이면 켜기 대신 [방법 보기] → ndAppGuide. 안드로이드(삼성 인터넷·크롬)는 브라우저에서도 켜지고, 앱 설치 안내 링크만 덧붙임. 근무표 PC 앱은 처음 사용법(ndAppTour)이 끝난 뒤.
-   휴대폰·앱으로 쓰기(ndAppGuide): QR·주소 복사 / 갤럭시(삼성 인터넷 주소창 설치 아이콘 — 반드시 '설치', 홈 화면 바로가기 X) / 아이폰(사파리 주소창 안 왼쪽 ≡ → 공유 → 위로 쓸어올려 홈 화면에 추가) / PC — 지금 기기 칸이 먼저 펼쳐짐.
+   휴대폰·앱으로 쓰기(ndAppGuide): QR·주소 복사 / 갤럭시(삼성 인터넷 맨 아래 ⋮ → 현재 페이지 추가 → 반드시 '웹 앱으로 설치', 홈 화면 바로가기 X) / 아이폰(사파리 주소창 안 왼쪽 ≡ → 공유 → 위로 쓸어올려 홈 화면에 추가) / PC — 지금 기기 칸이 먼저 펼쳐짐.
    11-04 사용자: '다른 안드로이드(크롬)' 칸은 뺌(안드로이드는 갤럭시 칸), PC 앱 처음 켜면 이 안내가 무조건 먼저(js/app-mode.js ndAppTour).
    PC 앱은 시트 대신 ndPhonePop(제목줄 휴대폰 버튼·렌치 메뉴): 왼쪽 QR·이유 / 오른쪽 기기 탭별 순서. 들어가는 곳 = 상단 이름 메뉴, PC 앱 렌치 메뉴, 알림 안내의 [방법 보기] */
 const ND_SITE_URL='https://newsdesign1991-blip.github.io/news-schedule/';
@@ -67,7 +67,7 @@ async function ndNotifyPrompt(force){
   go.focus();
 }
 // ── 휴대폰·앱으로 쓰기 안내 ──
-// 버튼 모양 그림(_gdI 아이콘·_gdK 버튼 칩·_gdMock 화면 그림). 갤럭시=삼성 인터넷 주소창 [설치] 아이콘 → 설치(앱으로 설치). 메뉴 '현재 페이지 추가 → 홈 화면'은 바로가기라 안 됨
+// 버튼 모양 그림(_gdI 아이콘·_gdK 버튼 칩·_gdMock 화면 그림). 갤럭시=삼성 인터넷 맨 아래 ⋮ → 현재 페이지 추가 → 웹 앱으로 설치(12-10 사용자 사진). 같은 창의 홈 화면·빠른 실행·북마크는 바로가기라 안 됨
 const _GD_IC={
   dots:'<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
   kebab:'<circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/>',
@@ -93,7 +93,12 @@ const _GD_IC={
   star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   home:'<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/>',
   tabs:'<rect x="4" y="4" width="16" height="16" rx="3"/>',
-  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>'
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
+  plusc:'<circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/>',
+  clock:'<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M9 3h6"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  spark:'<path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>'
 };
 function _gdI(k,cls){ return `<svg class="${cls||'gd-ic'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${_GD_IC[k]||''}</svg>`; }
 function _gdK(k,label){ return `<span class="gd-key">${k?_gdI(k):''}${label?'<b>'+label+'</b>':''}</span>`; }
@@ -109,9 +114,10 @@ function _gdMock(kind){
     iosOld:`<div class="gd-bar gd-tool">${b('back')}${b('fwd','gd-dim')}${b('share','gd-hit')}${b('book')}${b('tabs')}</div><i class="gd-cap">예전 아이폰: 맨 아래 줄 가운데 <b>공유</b></i>`,
     iosSheet:`<div class="gd-share"><div class="gd-apps"><span><i style="background:linear-gradient(#5ba8ff,#1f6fe5)"></i>AirDrop</span><span><i style="background:linear-gradient(#7be36f,#34c759)"></i>메시지</span><span><i style="background:linear-gradient(#ffd84d 0 22%,#fff 22%)"></i>메모</span><span><i style="background:#fff"></i>미리 알림</span></div><div class="gd-acts">${['copy:복사','book:북마크에 추가','glasses:읽기 목록에 추가','up:간략히 보기'].map(x=>{ const [k,t]=x.split(':'); return `<span><i>${_gdI(k)}</i>${t}</span>`; }).join('')}</div><div class="gd-swipe">${_gdI('up')}위로 쓸어올리면 아래 목록이 나와요</div><div class="gd-menu gd-menu-l">${row('folder','북마크를 추가할 폴더…','gd-dim')}${row('star','즐겨찾기에 추가','gd-dim')}${row('memo','빠른 메모에 추가','gd-dim')}${row('find','페이지에서 찾기','gd-dim')}${row('addsq','홈 화면에 추가','gd-hit')}</div></div><i class="gd-cap">공유 창을 <b>위로 쓸어올려서</b> 목록 맨 아래쪽</i>`,
     iosAdd:`<div class="gd-dlg"><div class="gd-dlg-h"><span>취소</span><b>홈 화면에 추가</b><span class="gd-txt gd-hit">추가</span></div>${app}<div class="gd-mrow"><span>웹 앱으로 열기</span><span class="gd-tg"></span></div></div><i class="gd-cap"><b>웹 앱으로 열기</b>가 켜져(초록) 있어야 해요 → 오른쪽 위 <b>추가</b></i>`,
-    sgBar:`<div class="gd-bar"><span class="gd-addr">${_gdI('lock','gd-ic-s')}${h}</span>${b('reload')}${b('install','gd-hit')}</div><i class="gd-cap">주소창 오른쪽, 새로고침 옆 <b>설치</b> 아이콘 (근무표처럼 설치되는 사이트에서만)</i>`,
-    sgDlg:`<div class="gd-dlg">${app}<div class="gd-dlg-btns"><span>취소</span><span class="gd-txt gd-hit">설치</span></div></div><i class="gd-cap">아래에 뜨는 설치 창에서 <b>설치</b></i>`,
-    sgTool:`<div class="gd-bar gd-tool">${b('back')}${b('fwd')}${b('home')}${b('star')}${b('tabs')}${b('menu','gd-no')}</div><i class="gd-cap">맨 아래 <b>≡ → 현재 페이지 추가 → 홈 화면</b> = 바로가기</i>`
+    sgTool:`<div class="gd-bar gd-tool">${b('back')}${b('fwd','gd-dim')}${b('home')}${b('spark')}${b('star')}${b('tabs')}${b('kebab','gd-hit')}</div><i class="gd-cap">화면 <b>맨 아래 줄 가장 오른쪽</b>의 점 세 개(⋮)</i>`,
+    sgMenu:`<div class="gd-menu gd-menu-l">${row('clock','기록','gd-dim')}${row('install','다운로드','gd-dim')}${row('folder','저장한 페이지','gd-dim')}${row('plusc','현재 페이지 추가','gd-hit')}${row('gear','설정','gd-dim')}</div><i class="gd-cap">점 세 개를 누르면 나오는 메뉴</i>`,
+    sgAdd:`<div class="gd-menu gd-add"><div class="gd-dlg-h"><b>다음에 현재 웹페이지 추가</b></div>${row('x','북마크','gd-nox')}${row('x','빠른 실행','gd-nox')}${row('x','홈 화면','gd-nox')}${row('','웹 앱으로 설치','gd-hit')}${row('x','저장한 페이지','gd-nox')}<div class="gd-mrow gd-dim gd-mid"><span>취소</span></div></div><i class="gd-cap"><b>웹 앱으로 설치</b>만 — 빨간 ✕는 <b>절대 누르지 마세요</b> (바로가기가 돼요)</i>`,
+    sgDlg:`<div class="gd-dlg">${app}<div class="gd-dlg-btns"><span>취소</span><span class="gd-txt gd-hit">설치</span></div></div><i class="gd-cap">설치 창이 뜨면 <b>설치</b></i>`,
   };
   return `<div class="gd-mock" aria-hidden="true">${M[kind]||''}</div>`;
 }
@@ -135,13 +141,15 @@ function _gdSteps(k,qr){
       '<b>웹 앱으로 열기</b>가 켜져 있는지 보고 오른쪽 위 <b>추가</b>'+_gdMock('iosAdd'),
       bell
     ])+`<p class="gd-note"><b>맨 아래에 버튼 줄이 따로 있는 아이폰</b>(iOS 18 이하)은 줄 세 개 대신 아래 가운데 ${_gdK('share','공유')}를 바로 누르고 ④부터 하면 돼요.</p>${_gdMock('iosOld')}<p class="gd-note">아이패드는 주소창 오른쪽 위에 공유 버튼이 있어요. 목록에 홈 화면에 추가가 없으면 맨 아래 <b>작업 편집</b>에서 켜요.</p><p class="gd-note">아이폰은 <b>홈 화면에 추가한 근무표</b>에서만 알림을 받을 수 있어요(iOS 16.4 이상).</p>`;
-  // 갤럭시는 반드시 '설치'(11-04 사용자 강조) — 메뉴의 '홈 화면에 추가'는 바로가기
-  if(k==='galaxy') return `<div class="gd-must" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><div><b class="gd-must-t">갤럭시는 반드시 [설치]로 깔아요</b><p>주소창의 ${_gdK('install','설치')} 아이콘 → <b>설치</b>로 깔아야 앱이 돼요. 메뉴의 <b class="gd-red">'홈 화면에 추가'(현재 페이지 추가 → 홈 화면)는 쓰지 마세요</b> — 앱이 아니라 바로가기라 삼성 인터넷 안에서 열리고 주소창이 그대로 보여요.</p></div></div>`+'<div class="gd-quick" data-gd-quick></div>'+steps([
+  // 갤럭시는 반드시 '웹 앱으로 설치'(11-04 강조, 12-10 사용자 사진대로 순서 바꿈: 주소창 아이콘 X → 맨 아래 ⋮ → 현재 페이지 추가 → 웹 앱으로 설치) — 같은 창의 홈 화면 등은 바로가기
+  if(k==='galaxy') return `<div class="gd-must" role="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><div><b class="gd-must-t">갤럭시는 반드시 [웹 앱으로 설치]로 깔아요</b><p>맨 아래 ${_gdK('kebab','')} → ${_gdK('plusc','현재 페이지 추가')} → <b>웹 앱으로 설치</b>. 같은 창의 <b class="gd-red">홈 화면·빠른 실행·북마크는 절대 누르지 마세요</b> — 앱이 아니라 바로가기라 삼성 인터넷 안에서 열리고 주소창이 그대로 보여요.</p></div></div>`+'<div class="gd-quick" data-gd-quick></div>'+steps([
       qr?'카메라로 QR을 찍고 뜨는 주소를 눌러 <b>삼성 인터넷</b>으로 열어요 (크롬으로 열리면 주소를 복사해 삼성 인터넷에 붙여 넣어요)':'<b>삼성 인터넷</b>으로 위 주소를 열어요',
-      '주소창 오른쪽, 새로고침 옆에 생기는 '+_gdK('install','설치')+' 아이콘을 눌러요 (아래 화살표 모양, 버전에 따라 <b>＋</b>) — <b class="gd-red">메뉴의 홈 화면 말고 이 아이콘</b>'+_gdMock('sgBar')+'<p class="gd-note">이 아이콘은 <b>앱으로 설치할 수 있는 사이트에서만</b> 생겨요. 구글 같은 보통 사이트에선 안 보이는 게 맞아요. 근무표 주소를 열고 잠깐 기다리면 나타나요.</p>',
-      '아래에 뜨는 설치 창(<b>앱스 화면에 설치</b>)에서 <b>설치</b> — 설치 진행은 알림창에 보여요'+_gdMock('sgDlg'),
+      '화면 <b>맨 아래 줄 가장 오른쪽</b>의 '+_gdK('kebab','')+' (점 세 개)를 눌러요'+_gdMock('sgTool'),
+      '뜬 메뉴에서 '+_gdK('plusc','현재 페이지 추가')+'를 눌러요'+_gdMock('sgMenu'),
+      '<b>다음에 현재 웹페이지 추가</b> 창에서 <b class="gd-red">웹 앱으로 설치</b>를 눌러요 — <b class="gd-red">다른 건 절대 누르지 마세요</b>'+_gdMock('sgAdd'),
+      '설치 창이 뜨면 <b>설치</b> — 설치 진행은 알림창에 보여요'+_gdMock('sgDlg'),
       bell
-    ])+`<div class="gd-warn"><b>≡ 메뉴 → 현재 페이지 추가 → 홈 화면은 쓰지 마세요.</b> 앱이 아니라 <b>바로가기</b>라서 삼성 인터넷 안에서 열리고 주소창이 그대로 보여요.${_gdMock('sgTool')}이미 그렇게 만들었다면 그 아이콘은 지우고 위 순서로 다시 설치해 주세요.</div><p class="gd-note"><b>제대로 설치됐는지 보는 법</b> — 근무표를 열었을 때 맨 위에 <b>주소창이 없으면</b> 앱으로 설치된 거예요.</p><p class="gd-note"><b>설치 아이콘이 안 보이면</b> — 페이지를 한 번 새로고침해요. 그래도 없으면 갤럭시 스토어에서 삼성 인터넷을 업데이트해요. 쉬운 사용 모드에서는 안 될 수 있어요.</p>`;
+    ])+`<div class="gd-warn"><b>현재 페이지 추가 창의 홈 화면·빠른 실행·북마크는 쓰지 마세요.</b> 앱이 아니라 <b>바로가기</b>라서 삼성 인터넷 안에서 열리고 주소창이 그대로 보여요. 이미 그렇게 만들었다면 그 아이콘은 지우고 위 순서로 다시 설치해 주세요.</div><p class="gd-note"><b>제대로 설치됐는지 보는 법</b> — 근무표를 열었을 때 맨 위에 <b>주소창이 없으면</b> 앱으로 설치된 거예요.</p><p class="gd-note"><b>웹 앱으로 설치가 안 보이면</b> — 근무표 주소에서 페이지를 한 번 새로고침하고 다시 해요. 그래도 없으면 갤럭시 스토어에서 삼성 인터넷을 업데이트해요. 쉬운 사용 모드에서는 안 될 수 있어요.</p>`;
   return '';
 }
 function ndAppGuide(){

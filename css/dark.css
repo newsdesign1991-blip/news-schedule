@@ -443,6 +443,12 @@ html.nd-app #nd-titlebar .ndt-tool.upd::after { content:''; position:absolute; t
 .gd-menu .gd-mrow:first-child, .gd-dlg-app + .gd-mrow { border-top:0; }
 .gd-mrow .gd-ic { width:17px; height:17px; color:inherit; }
 .gd-menu .gd-mrow.gd-hit { border-radius:10px; margin:3px; border-top-color:transparent; }
+/* 갤럭시 '다음에 현재 웹페이지 추가' 창(12-10): 빨간 ✕ = 누르면 안 됨, 웹 앱으로 설치만 파랑 */
+.gd-mrow.gd-nox { color:#d65a52; opacity:.75; }
+.gd-mrow.gd-nox .gd-ic { width:14px; height:14px; }
+.gd-add .gd-dlg-h { justify-content:flex-start; font-size:13px; }
+.gd-add .gd-dlg-h + .gd-mrow { border-top:0; }
+.gd-mrow.gd-mid { justify-content:center; }
 .gd-dlg-h { display:flex; align-items:center; justify-content:space-between; padding:9px 12px; font-size:12.5px; border-bottom:1px solid var(--border); }
 .gd-dlg-h > span:first-child { color:#2f77f6; }
 .gd-dlg-app { display:flex; align-items:center; gap:10px; padding:10px 12px; }
