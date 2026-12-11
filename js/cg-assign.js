@@ -1958,6 +1958,17 @@ function _cgvFiles(el, files) {
 // 첨부 그림 크게 보기(VW Source 크게 보기처럼): 어두운 바탕, ←/→ 넘기기, Esc·바깥 누르면 닫힘, 그림을 끌면 진짜 파일로 다른 앱에, [기본 앱으로 열기]
 const CGV_LB_PREV = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>';
 const CGV_LB_NEXT = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+// 앱: 창 버튼 줄(─ ☐ ✕)은 페이지 위에 떠 있어 어두운 크게 보기 위에 밝은 띠로 남음 → 보는 동안 같은 어두운 색·흰 글자, 닫으면 테마 색으로(_ndTitlebarColors)
+function _cgvLbBar(on) {
+  const A = window.ndApp; if (!A || !A.setTitleBar) return;
+  if (!on) { if (typeof _ndTitlebarColors === 'function') _ndTitlebarColors(); return; }
+  const bar = document.getElementById('nd-titlebar'); if (!bar) return;
+  const m = (getComputedStyle(bar).backgroundColor.match(/\d+(\.\d+)?/g) || []).map(Number);
+  const c = '#' + [10, 13, 20].map((v, i) => Math.round(v * .84 + (m[i] || 0) * .16).toString(16).padStart(2, '0')).join('');   // #cgv-lb 바탕 rgba(10,13,20,.84)을 제목줄 색에 겹친 색
+  const o = { color: c, symbolColor: '#ffffff' };
+  if (document.documentElement.classList.contains('chara-on')) Promise.resolve(A.setTitleBar({ color: '#00000000', symbolColor: '#ffffff', bg: c })).then(ok => { if (ok === false) A.setTitleBar(o); }, () => A.setTitleBar(o));
+  else A.setTitleBar(o);
+}
 function _cgvLb(items, at) {
   document.getElementById('cgv-lb')?.remove();
   const n = items.length, A = window.ndApp || {};
@@ -1966,7 +1977,7 @@ function _cgvLb(items, at) {
     + (n > 1 ? `<button type="button" class="cgv-lb-nav prev" aria-label="이전 그림 (←)">${CGV_LB_PREV}</button><button type="button" class="cgv-lb-nav next" aria-label="다음 그림 (→)">${CGV_LB_NEXT}</button>` : '')
     + `<figure class="cgv-lb-fig"><img class="cgv-lb-img" alt="" draggable="true" hidden><p class="cgv-lb-wait">불러오는 중…</p></figure>
     <div class="cgv-lb-bar"><b class="cgv-lb-n"></b>${n > 1 ? '<span class="cgv-lb-k"></span>' : ''}<span class="cgv-lb-tip">끌어서 포토샵에 바로 놓을 수 있어요</span><button type="button" class="cgv-lb-open">기본 앱으로 열기</button></div>`;
-  document.body.appendChild(lb);
+  document.body.appendChild(lb); _cgvLbBar(true);
   const img = lb.querySelector('.cgv-lb-img'), wait = lb.querySelector('.cgv-lb-wait');
   let cur = -1;
   const show = async (k) => {
@@ -1980,7 +1991,7 @@ function _cgvLb(items, at) {
     img.onload = () => { if (cur !== k) return; wait.hidden = true; img.hidden = false; void img.offsetWidth; img.classList.add('in'); };
     img.src = u;
   };
-  const close = () => { lb.remove(); document.removeEventListener('keydown', onKey, true); };
+  const close = () => { lb.remove(); document.removeEventListener('keydown', onKey, true); _cgvLbBar(false); };
   const onKey = (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (e.key === 'ArrowLeft' && n > 1) { e.preventDefault(); show(cur - 1); }

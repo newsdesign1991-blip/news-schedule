@@ -1024,6 +1024,9 @@ body.cga-dragging .cga-card { outline:2px dashed rgba(49,130,246,.35); outline-o
 .cgv-lb-x, .cgv-lb-nav { position: absolute; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%; background: rgba(255,255,255,.13); color: #fff; cursor: pointer; transition: background-color .15s; }
 .cgv-lb-x:hover, .cgv-lb-nav:hover { background: rgba(255,255,255,.26); }
 .cgv-lb-x { top: 18px; right: 18px; width: 42px; height: 42px; }
+/* 앱: 창 버튼(─ ☐ ✕, 위 44px)이 페이지 위에 떠 있어 닫기를 덮음 → 그 아래로, 제목줄 끌기 영역도 끔(12-11) */
+html.nd-app #cgv-lb { -webkit-app-region: no-drag; }
+html.nd-app .cgv-lb-x { top: 56px; }
 .cgv-lb-nav { top: 50%; width: 54px; height: 54px; margin-top: -27px; }
 .cgv-lb-nav.prev { left: 26px; } .cgv-lb-nav.next { right: 26px; }
 .cgv-lb-bar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 48px); display: flex; align-items: center; gap: 12px; padding: 7px 7px 7px 18px; border-radius: 999px; background: rgba(255,255,255,.12); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14); color: #fff; font-size: 13px; white-space: nowrap; }
