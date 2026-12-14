@@ -9,6 +9,7 @@ function toast(msg,type) {
 // ===== INLINE CELL EDITING =====
 function cellClick(staffId, dateStr, event) {
   if (!isAdmin) return;
+  if (typeof _tcMark === 'function') _tcMark(dateStr, event);   // 근무 변경 알림: 고치기 전 그날 줄 기억(js/table-view.js, 근무표 탭만)
   const s=staffById(staffId); if(!s) return;
   event.stopPropagation();
   if (_sdFloatOn() && _sdPickKey()) { _sdApplyCell(_sdPickKey(), staffId, dateStr, !!_draftCellMode); return; }   // 특수 근무 창을 띄워 두고 고른 근무 → 누른 칸에 바로(11-29)
@@ -31,6 +32,7 @@ function cellClick(staffId, dateStr, event) {
 
 function morningCellClick(dateStr, event) {
   if (!isAdmin) return;
+  if (typeof _tcMark === 'function') _tcMark(dateStr, event);
   event.stopPropagation();
   const pop=document.getElementById('cell-popover');
   const opts=document.getElementById('cell-pop-opts');

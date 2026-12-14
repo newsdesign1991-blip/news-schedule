@@ -531,10 +531,18 @@ function _lrAlarmOnce(staffId, ds, kind){
   return true;
 }
 // 먼저 신청한 사람들에게 알림(서버가 알림함에 쌓고 휴대폰·PC 로)
-function _lrSendAlarms(c, staffId, ds){
+async function _lrSendAlarms(c, staffId, ds){
   if(isAdminTest) return;
+  // 12-14: 같은 날짜 '휴가 조정 요청'은 받는 사람마다 한 번만 — 전엔 보낸 기기에서만 막아서, 6번째가 취소했다 다른 기기로 다시 신청하거나
+  // 누가 빠지고 다른 사람이 6번째가 되면 날마다 또 감. 알림함(nd_data alarms, js/alarms.js _alData)에 이미 있는 사람은 뺌
+  const total=c.over?c.over.length+1:0;   // 문구의 'N명' = 이 사람 포함 그날 신청 수(받는 사람을 빼도 그대로)
+  let to=c.over;
+  if(to && typeof alarmLoad==='function'){
+    try{ await alarmLoad(true); }catch(e){}
+    if(_alData) to=to.filter(id=>!(Array.isArray(_alData[id])&&_alData[id].some(x=>x&&x.kind==='leave'&&x.date===ds)));
+  }
   const md=_lrMdLabel(ds), post=o=>fetch(NOTIFY_FN_URL,{ method:'POST', headers:{ 'Content-Type':'application/json', 'apikey':SB_KEY, 'Authorization':'Bearer '+SB_KEY }, body:JSON.stringify({ mode:'direct', from:staffId, date:ds, ...o }) }).catch(()=>{});   // 받는 사람에게도 신청자 이름은 안 보냄
-  if(c.over && _lrAlarmOnce(staffId, ds, 'leave')) post({ kind:'leave', to:c.over, text:`${md} 신휴가 신청이 ${c.over.length+1}명이 됐어요. 가능하면 휴가 날짜 조정을 부탁드려요.` });   // 누가 신청했는지는 안 씀
+  if(to && to.length && _lrAlarmOnce(staffId, ds, 'leave')) post({ kind:'leave', to, text:`${md} 신휴가 신청이 ${total}명이 됐어요. 가능하면 휴가 날짜 조정을 부탁드려요.` });   // 누가 신청했는지는 안 씀
   // 데스크 부족은 경고창만(12-04 사용자 '조정 알림은 안 가도 됨') — 데스크 알림(kind 'desk')은 안 보냄
 }
 // 알림은 그 신청이 서버에 실제로 저장된 뒤에만 보냄(마감·기간 변경으로 저장이 거부되거나, 저장 전에 다시 눌러 취소했으면 안 보냄). 450ms 기다리지 않고 바로 저장

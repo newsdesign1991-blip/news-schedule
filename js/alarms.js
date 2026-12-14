@@ -5,7 +5,8 @@
 let _alData=null, _alAt=0, _alUa=null;   // _alUa = 마지막으로 받은 알림함 판(11-08 — 바뀌었을 때만 받음)
 const _alEsc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 function _alSid(){ return (typeof currentUser!=='undefined'&&currentUser&&currentUser.staffId)||''; }
-function _alMine(){ const sid=_alSid(); return sid&&_alData&&Array.isArray(_alData[sid])?_alData[sid].slice().sort((a,b)=>b.id-a.id):[]; }
+// 같은 날짜·같은 종류(예: 1/24 휴가 조정 요청)가 여러 번 와 있으면 가장 최근 것 하나만(12-14 '하루에 한 개씩 계속 나옴')
+function _alMine(){ const sid=_alSid(); if(!(sid&&_alData&&Array.isArray(_alData[sid]))) return []; const seen=new Set(); return _alData[sid].slice().sort((a,b)=>b.id-a.id).filter(x=>{ if(!x||!x.date) return true; const k=x.kind+'|'+x.date; if(seen.has(k)) return false; seen.add(k); return true; }); }
 function _alSeenKey(){ return 'nd_alarm_seen_'+_alSid(); }
 function _alSeen(){ try{ return +localStorage.getItem(_alSeenKey())||0; }catch(e){ return 0; } }
 async function alarmLoad(force){

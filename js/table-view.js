@@ -673,6 +673,7 @@ function renderTable() {
   const todayStr = toDateStr(now.getFullYear(), now.getMonth()+1, now.getDate());
   { const _dpb=document.getElementById('tbl-del-pub'); if(_dpb) _dpb.style.display = isAdmin ? 'inline-block' : 'none'; }
   { const _sdb=document.getElementById('tbl-sd-btn'); if(_sdb) _sdb.style.display = isAdmin ? 'inline-block' : 'none'; }   // 특수 근무 띄워 두기(11-29)
+  if (typeof _tcBadge === 'function' && typeof setTimeout === 'function') setTimeout(_tcBadge, 0);   // 근무 변경 알림 버튼(다 그린 뒤 칸 글자로 셈)
 
   // 배포된 근무표가 없을 경우 안내
   if (!Object.keys(data.schedule||{}).length) {
@@ -1130,3 +1131,81 @@ addEventListener('wheel', e => {
   if (Math.abs(to - w.scrollLeft) < 1) return;   // 끝까지 갔으면 원래대로
   e.preventDefault(); w.scrollLeft = to;
 }, { passive: false });
+
+// ===== 근무 변경 알림(12-14 사용자): 관리자가 근무표 탭에서 배포된 칸을 고친 뒤(휴대폰 포함) 전 직원에게 알림 =====
+// 칸을 누를 때(cellClick·morningCellClick — 근무표 탭 #excel-tbody 만, 작성소 아님) 그날 줄의 '고치기 전' 글자를 이 기기에 남김(localStorage nd_tbl_chg).
+// [변경 알림]을 누르면 지금 글자와 비교해 바뀐 칸만 글로 만들어 보여 주고(고칠 수 있음) 서버 notify mode 'notice'로 보냄(공지 알림 끈 사람은 안 받음, 10분 12번). 보내면 기록 지움.
+// 비교: 표에 그날 줄이 보이면 칸 글자(VW데·정근 …), 안 보이면 workCellRole.
+const TC_KEY = 'nd_tbl_chg', TC_TITLE = '📅 근무표가 바뀌었어요';
+function _tcLoad(){ try{ const o=JSON.parse(localStorage.getItem(TC_KEY)||'null'); return (o&&o.days&&typeof o.days==='object')?o:{ days:{} }; }catch(e){ return { days:{} }; } }
+function _tcStore(o){ try{ if(Object.keys(o.days).length) localStorage.setItem(TC_KEY, JSON.stringify(o)); else localStorage.removeItem(TC_KEY); }catch(e){} }
+function _tcDom(ds){
+  const tb=document.getElementById('excel-tbody'); if(!tb) return null;
+  const d=[...tb.querySelectorAll('td.date-td')].find(x=>(x.getAttribute('onclick')||'').includes("'"+ds+"'")); if(!d) return null;
+  const m={}; d.parentElement.querySelectorAll('td[data-sid]').forEach(c=>{ const t=c.textContent.replace(/\s+/g,' ').trim(); m[c.dataset.sid]=(t==='-'?'':t); });
+  return m;
+}
+function _tcRoles(ds){ const e=data.schedule?.[ds], m={}; (data.staff||[]).forEach(s=>{ let r=''; try{ r=workCellRole(e,s,ds)||''; }catch(x){} m[s.id]=r; }); return m; }
+// 칸을 누를 때 — 그날 처음 고치기 전 것만 남김
+function _tcMark(ds, ev){
+  if(!isAdmin || !ds) return;
+  const t=ev&&ev.currentTarget; if(!(t&&t.closest&&t.closest('#excel-tbody'))) return;
+  const o=_tcLoad(); if(o.days[ds]) return;
+  o.days[ds]={ dom:_tcDom(ds), role:_tcRoles(ds) }; _tcStore(o);
+}
+function _tcChanges(){
+  const o=_tcLoad(), out=[];
+  Object.keys(o.days).sort().forEach(ds=>{
+    const b=o.days[ds]||{}, now=b.dom?_tcDom(ds):null, A=now?b.dom:(b.role||{}), B=now||_tcRoles(ds);
+    Object.keys({ ...A, ...B }).forEach(sid=>{ const x=A[sid]||'', y=B[sid]||''; if(x===y) return; const s=staffById(sid); if(s) out.push({ ds, sid, name:s.name, from:x, to:y }); });
+  });
+  return out;
+}
+function _tcMd(ds){ const d=new Date(ds+'T00:00:00'); return `${d.getMonth()+1}/${d.getDate()}(${DOW_KR[d.getDay()]})`; }
+function _tcLine(c){ return `${_tcMd(c.ds)} ${c.name} ${c.from||'빈칸'}→${c.to||'빈칸'}`; }
+function _tcText(L){ if(!L.length) return ''; const head=L.slice(0,8).map(_tcLine).join(' · '); return L.length>8?`${head} 외 ${L.length-8}칸`:head; }
+// 근무표 탭 [변경 알림] 버튼: 관리자만, 바뀐 칸이 있으면 파랗게 + 개수
+function _tcBadge(){
+  const b=document.getElementById('tbl-chg-btn'); if(!b) return;
+  b.style.display=isAdmin?'':'none'; if(!isAdmin) return;
+  const n=_tcChanges().length, c=document.getElementById('tbl-chg-n');
+  b.classList.toggle('has', n>0); if(c) c.textContent=n?String(n):'';
+  b.title=n?`바뀐 칸 ${n}개 — 전 직원에게 알림 보내기`:'근무표를 고친 뒤 전 직원에게 알림 보내기';
+}
+function openTblChangeNotify(){
+  if(!isAdmin) return;
+  document.getElementById('tc-pop')?.remove();
+  const L=_tcChanges(), esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const list=L.length
+    ? `<div class="lra-sec info"><b>바뀐 칸 ${L.length}개</b><ul class="tc-list">${L.slice(0,30).map(c=>`<li><span>${esc(_tcMd(c.ds))} ${esc(c.name)}</span><em>${esc(c.from||'빈칸')} → ${esc(c.to||'빈칸')}</em></li>`).join('')}${L.length>30?`<li class="tc-more">외 ${L.length-30}칸</li>`:''}</ul></div>`
+    : `<div class="lra-sec info"><b>찾은 변경이 없어요</b><p>근무표 탭에서 칸을 고치면 여기에 모여요. 아래에 직접 써서 보낼 수도 있어요.</p></div>`;
+  const el=document.createElement('div'); el.id='tc-pop'; el.className='lr-adj blue';
+  el.innerHTML=`<div class="lra-card" role="dialog" aria-modal="true" aria-labelledby="tc-t"><div class="lra-head" id="tc-t">근무 변경 알림 보내기</div>
+    <div class="lra-body">${list}<label class="tc-lbl" for="tc-text">알림 내용 — 전 직원에게 가요</label><textarea id="tc-text" class="tc-ta" maxlength="300" rows="4" placeholder="예: 12/15(월) 근무가 바뀌었어요. 근무표를 확인해 주세요.">${esc(_tcText(L))}</textarea>
+    <p class="lra-note">알림 제목은 '${esc(TC_TITLE)}'예요. 공지 알림을 끈 사람은 받지 않아요.</p></div>
+    <div class="lra-foot${L.length?' three':''}"><button type="button" class="lra-cancel tc-close">닫기</button>${L.length?'<button type="button" class="lra-cancel tc-clear">기록 지우기</button>':''}<button type="button" class="lra-ok tc-send">보내기</button></div></div>`;
+  document.body.appendChild(el);
+  const close=()=>{ el.remove(); document.removeEventListener('keydown', onKey, true); };
+  const onKey=e=>{ if(e.key==='Escape'){ e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onKey, true);
+  el.addEventListener('click', e=>{ if(e.target===el) close(); });
+  el.querySelector('.tc-close').onclick=close;
+  const clr=el.querySelector('.tc-clear');
+  if(clr) clr.onclick=()=>{ if(!confirm('모아 둔 변경 기록을 지울까요? (근무표는 그대로예요)')) return; _tcStore({ days:{} }); close(); _tcBadge(); toast('변경 기록을 지웠어요.'); };
+  const send=el.querySelector('.tc-send');
+  send.onclick=async()=>{
+    const text=el.querySelector('#tc-text').value.trim();
+    if(!text){ toast('알림 내용을 써 주세요.','error'); return; }
+    if(isAdminTest){ toast('관리자 테스트 모드에서는 알림을 보내지 않아요.','error'); return; }
+    send.disabled=true; send.textContent='보내는 중…';
+    try{
+      const r=await fetch(NOTIFY_FN_URL,{ method:'POST', headers:{ 'Content-Type':'application/json', 'apikey':SB_KEY, 'Authorization':'Bearer '+SB_KEY }, body:JSON.stringify({ mode:'notice', kind:'notice', title:TC_TITLE, text }) });
+      if(r.status===429){ toast('알림을 너무 자주 보냈어요. 10분 뒤에 다시 보내 주세요.','error'); send.disabled=false; send.textContent='보내기'; return; }
+      if(!r.ok) throw new Error('HTTP '+r.status);
+      const j=await r.json().catch(()=>({}));
+      _tcStore({ days:{} }); close(); _tcBadge();
+      toast(`변경 알림을 보냈어요${Number.isFinite(j.sent)?` (${j.sent}대)`:''}.`,'success');
+    }catch(e){ toast('알림을 보내지 못했어요. 잠시 뒤 다시 보내 주세요.','error'); send.disabled=false; send.textContent='보내기'; }
+  };
+  el.querySelector('#tc-text').focus();
+}
