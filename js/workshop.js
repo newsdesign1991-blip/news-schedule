@@ -1332,7 +1332,7 @@ function flSaveOne(btn){
 function _flLeaveTabRefresh(){ if(document.getElementById('panel-fleave')?.classList.contains('active')) renderFlLeaveTab(); }
 
 // ===== 작성소 초안 = 회사 공용 네트워크 드라이브(11-09 사용자: "컴퓨터에서만 하는 작업은 공용 네트워크 드라이브", "근무표 작성은 휴대폰에서 안 되게 — 그럼 Supabase 에 올릴 필요 없음") =====
-// · 작성소는 PC 앱(1.4.2~, 공유 폴더 이름 'wsdraft'·'wstabs')에서만 — 휴대폰·브라우저·옛 앱은 막음(_wsGate).
+// · 작성소는 PC 앱(1.4.2~, 공유 폴더 이름 'wsdraft'·'wstabs')에서. 휴대폰·브라우저 관리자는 12-14부터 회사 PC가 보내 준 초안으로(_wsMob*, 서버엔 배포할 때만).
 // · 'wsdraft' = { list:[{id,name}], active, draft } — 지금 보는 탭 + 탭 목록. 편집할 때마다(0.6초 모아) 씀. data.draft·data.draftTabs 가 이 내용.
 //   'wstabs' = { drafts:{ <탭id>: 초안 } } — 안 보는 탭들. 탭을 바꿀 때만 읽고 씀.
 // · Supabase main 문서에서는 초안을 뺌: data.settings.draftOnShare 가 켜지면 저장(_ndServerView, js/core.js)에 draft·draftTabs 를 안 넣고,
@@ -1343,6 +1343,7 @@ const _ws={ready:false,ver:0,err:'',loading:null,hash:'',timer:0,writing:false,a
 let _wsSrvDraft=null;   // 아직 안 옮겼을 때 서버에서 받은 초안·탭(옮길 원본)
 let _wsTabBusy=false;
 const _wsTabEsc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function _wsPhone(){ try{ return !(typeof window!=='undefined'&&window.ndApp); }catch(e){ return true; } }   // PC 앱이 아님(휴대폰·브라우저) — 관리자는 회사 PC 초안으로(12-14)
 function _wsAvail(){ try{ const a=typeof window!=='undefined'&&window.ndApp; return !!(a&&Array.isArray(a.shareNames)&&a.shareNames.includes(WS_DOC)&&a.shareNames.includes(WS_TABS)&&a.shareRead&&a.shareWrite); }catch(e){ return false; } }
 // data 를 서버(또는 기기·공유 폴더 사본) 문서로 바꾼 직후(js/sync-init.js) — prev* = 바꾸기 전 화면의 초안·탭
 function _wsAttach(prevDraft,prevTabs){
@@ -1449,6 +1450,7 @@ async function _wsTabsGet(id){
 // 저장(saveData, js/core.js)마다 — 초안·탭이 바뀌었으면 0.6초 모아 공유 폴더에
 function _wsAfterSave(){
   if(!_ws.ready||isAdminTest) return;
+  if(_ws.mob){ _wsMobAfterSave(); return; }   // 휴대폰 — 이 기기에만(서버는 배포할 때만)
   let h=''; try{ h=ndTextHash(JSON.stringify(_wsDoc())); }catch(e){ return; }
   if(h===_ws.hash) return;
   clearTimeout(_ws.timer); _ws.timer=setTimeout(_wsFlush,600);
@@ -1485,8 +1487,17 @@ async function _wsFlushNow(){
 function _wsGate(){
   const v=document.getElementById('view-workshop'), g=document.getElementById('ws-gate');
   if(!v||!g) return true;
-  let title='', body='', retry=false;
-  if(!_wsAvail()){
+  let title='', body='', retry=false, extra='';
+  if(!_wsAvail()&&_ws.mob&&_ws.ready){ /* 휴대폰 — 열림 */ }
+  else if(!_wsAvail()&&isAdmin&&_wsPhone()){   // 휴대폰·브라우저 관리자(12-14) — 회사 PC가 보내 준 초안
+    const st=_wsm.state, B=(f,t)=>`<button type="button" class="ws-tab-save" onclick="${f}()">${t}</button>`;
+    if(st==='none'){ title='회사 PC에서 답이 없어요'; body='회사에 켜진 근무표 PC 앱이 없거나, 아직 새 화면으로 안 바뀌었을 수 있어요(켜진 앱은 10분 안에 바뀜).';
+      extra=B('_wsMobRetry','다시 받기')+(_wsm.old?B('_wsMobOld','지난번 사본 열기'):'')+B('_wsMobBlank','빈 초안으로 시작'); }
+    else if(st==='empty'){ title='회사 PC에 작성 중인 초안이 없어요'; body='빈 초안으로 시작할 수 있어요.'; extra=B('_wsMobRetry','다시 받기')+B('_wsMobBlank','빈 초안으로 시작'); }
+    else if(st==='err'){ title='서버에 연결이 안 돼요'; body='인터넷 연결을 확인하고 다시 시도해 주세요.'; extra=B('_wsMobRetry','다시 받기'); }
+    else { title='회사 PC에서 초안을 받는 중이에요…'; body='회사에 켜진 근무표 PC 앱이 공용 드라이브 초안을 보내 줘요. 보통 1분 안에 와요.<br>휴대폰에서 고친 건 이 휴대폰에만 저장되고, <b>배포할 때만</b> 서버로 올라가 회사 작성소에 들어가요.'; }
+  }
+  else if(!_wsAvail()){
     const app=typeof window!=='undefined'&&!!window.ndApp, ver=(typeof _ndAppVer==='function'&&_ndAppVer(navigator.userAgent))||'';
     title=app?'근무표 앱을 업데이트해 주세요':'근무표 작성은 회사 PC의 근무표 앱에서만 할 수 있어요';
     body=app?`작성소는 근무표 앱 1.4.2부터 회사 공용 네트워크 드라이브에 저장해요. NDT 런처에서 근무표를 업데이트해 주세요.${ver?` (지금 ${_wsTabEsc(ver)})`:''}`:'작성 중인 초안은 회사 공용 네트워크 드라이브에만 저장돼요(서버에 올리지 않음). 휴대폰과 일반 브라우저에서는 열 수 없어요.';
@@ -1496,19 +1507,25 @@ function _wsGate(){
   }
   const lock=!!title;
   v.classList.toggle('ws-locked',lock);
-  g.innerHTML=lock?`<div class="ws-gate-card" role="status"><div class="ws-gate-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><h3>${title}</h3><p>${body}</p>${retry?'<button type="button" class="ws-tab-save" onclick="_wsRetry()">다시 시도</button>':''}</div>`:'';
+  g.innerHTML=lock?`<div class="ws-gate-card" role="status"><div class="ws-gate-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></div><h3>${title}</h3><p>${body}</p>${retry?'<button type="button" class="ws-tab-save" onclick="_wsRetry()">다시 시도</button>':''}${extra?`<div class="ws-gate-btns">${extra}</div>`:''}</div>`:'';
   return !lock;
 }
 function _wsRetry(){ _ws.err=''; _wsGate(); _wsLoad().then(()=>{ if(typeof currentView!=='undefined'&&currentView==='workshop') renderWorkshop(); }); }
 // 작성소에 들어올 때(renderWorkshop) — 아직이면 받고, 받았으면 다른 PC가 고쳤는지 확인
 function _wsEnter(){
-  if(!_wsAvail()) return;
-  _wsLoad().then(res=>{ if(typeof currentView==='undefined'||currentView!=='workshop') return; if(res.changed) renderWorkshop(); else if(!res.ok) _wsGate(); });   // 실패면 안내만(다시 그리면 또 읽어 끝없이 돎)
+  if(!_wsAvail()){ if(isAdmin&&_wsPhone()) _wsMobEnter(); return; }   // 휴대폰·브라우저 관리자 — 회사 PC가 보내 준 초안(12-14)
+  Promise.race([_wsMobPullIfAny().catch(()=>{}),new Promise(r=>setTimeout(r,2500))]).then(()=>_wsLoad()).then(res=>{ if(typeof currentView==='undefined'||currentView!=='workshop') return; if(res.changed) renderWorkshop(); else if(!res.ok) _wsGate(); });   // 실패면 안내만(다시 그리면 또 읽어 끝없이 돎)
 }
 function _wsTabsRender(){
   const el=document.getElementById('ws-tabs'); if(!el) return;
   if(!isAdmin||!_ws.ready){ el.innerHTML=''; return; }
   _wsTabBind(el);
+  if(_ws.mob){   // 휴대폰 — 지금 탭만, 버튼 없음(서버엔 배포할 때만)
+    const c=_wsTabCur(), dirty=_wsMobDirty();
+    el.innerHTML=`<div class="ws-tab on" role="tab" aria-selected="true" data-tab="${_wsTabEsc(c.id)}" title="휴대폰에서는 지금 탭만 고칠 수 있어요"><span class="nm">${_wsTabEsc(c.name)}</span></div>`
+      +`<span class="ws-tab-right"><span class="ws-tab-saved" title="고친 건 이 휴대폰에만 저장되고, 배포할 때만 서버로 올라가 회사 작성소에 들어가요">${dirty?'이 휴대폰에 저장됨 · 배포하면 회사 PC로':_ws.savedAt?`${_wsTime(_ws.savedAt)} 배포 · 회사 PC로 보냄`:'회사 PC 초안과 같음'}</span></span>`;
+    el.classList.remove('busy'); return;
+  }
   const t=_wsTabs(), many=t.list.length>1;
   const X='<svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   const pending=!!(_ws.timer||_ws.writing), saved=_wsTime(_ws.savedAt);
@@ -1549,6 +1566,7 @@ function _wsTabMenu(anchor,items){
 }
 function _wsTabOk(){
   if(!isAdmin||_wsTabBusy||!_ws.ready) return false;
+  if(_ws.mob){ toast('휴대폰에서는 지금 탭만 고칠 수 있어요 — 탭은 회사 PC에서 바꿔 주세요.','error'); return false; }
   if(isAdminTest){ toast('관리자 테스트 모드 — 탭은 바꿀 수 없어요(저장 안 됨).','error'); return false; }
   return true;
 }
@@ -1586,7 +1604,7 @@ async function wsTabNew(copy){
   finally{ _wsTabBusy=false; _wsTabsRender(); }
 }
 async function wsTabSave(){
-  if(!isAdmin||!_ws.ready) return;
+  if(!isAdmin||!_ws.ready||_ws.mob) return;
   if(isAdminTest){ toast('관리자 테스트 모드 — 저장되지 않아요.','error'); return; }
   const ok=await _wsFlushNow();
   if(ok) toast(`'${_wsTabCur().name}' 임시저장했어요 — 공용 네트워크 드라이브(배포 전까지 그대로)`,'success'); else toast('임시저장하지 못했어요. 공용 드라이브 연결을 확인해 주세요.','error');
@@ -1621,6 +1639,187 @@ async function wsTabClose(id){
     renderWorkshopTable();
   }catch(e){ toast('탭을 닫지 못했어요. 공용 드라이브 연결을 확인해 주세요.','error'); }
   finally{ _wsTabBusy=false; _wsTabsRender(); }
+}
+
+// ===== 휴대폰(밖에서) 관리자 작성소(12-14 사용자 "관리자가 외부에서 휴대폰으로 작성 급하게 — 모바일에서 가능하게", "실시간으로 서버에 보내지 말고 배포했을 때만", "supabase 는 마지막 배포할 때만") =====
+// 휴대폰은 공유 폴더를 못 읽음 → 서버 줄 두 개를 거침(PC 앱 새 판 없이 사이트만으로):
+//  · 'wsdraft_mq' = { at, done } — 휴대폰이 작성소를 열 때 "회사 초안 주세요"(at). 회사 PC가 보내고 done=at.
+//  · 'wsdraft_m'  = { doc:{list,active,draft}, sv:<공유 폴더 판>, by:'pc'|'phone', at, dh:<초안 해시> }
+//    - 회사 PC(대표 PC 또는 작성소를 연 PC, 1분마다 작은 확인만): 요청이 있을 때만 공유 폴더 초안(지금 탭)을 올림(by:'pc').
+//    - 휴대폰: 고친 건 이 휴대폰(localStorage)에만 — 서버엔 [배포]할 때만 올림(by:'phone').
+//    - 회사 PC: by:'phone' 을 보면 공유 폴더로 들여옴(PC가 보던 다른 탭은 보관, 그사이 PC 도 같은 탭을 고쳤으면 PC 판을 '(PC 판)' 새 탭으로 남김) → by:'pc'.
+//  · 휴대폰에선 탭 바꾸기·새 탭·닫기 X(지금 탭만). 실시간 전송 없음.
+const WSM_ROW='wsdraft_m', WSM_REQ='wsdraft_mq', WSM_LS='nd_wsm';
+const _wsm={state:'',req:'',poll:0,timer:0,sv:'',ua:'',uh:'',bdh:'',old:null,busy:false,last:null};
+function _wsmF(url,opt){ const c=typeof AbortController!=='undefined'?new AbortController():null; const t=c?setTimeout(()=>c.abort(),9000):0;
+  return fetch(url,Object.assign({cache:'no-store'},opt||{},c?{signal:c.signal}:{})).finally(()=>clearTimeout(t)); }
+const _wsmH=(o)=>ndTextHash(JSON.stringify(o));
+// 두 줄의 작은 정보만(내용 X) → { m, q } · 실패 false
+async function _wsMobMetas(){
+  try{ const r=await _wsmF(`${SB_URL}/rest/v1/nd_data?id=in.(${WSM_ROW},${WSM_REQ})&select=id,updated_at,by:payload->>by,sv:payload->>sv,dh:payload->>dh,at:payload->>at,done:payload->>done`,{headers:SB_HEADERS});
+    if(!r.ok) return false; const a=await r.json(); const out={m:null,q:null};
+    (a||[]).forEach(x=>{ if(x.id===WSM_ROW) out.m=x; else if(x.id===WSM_REQ) out.q=x; }); return out;
+  }catch(e){ return false; }
+}
+async function _wsMobRow(){
+  try{ const r=await _wsmF(`${SB_URL}/rest/v1/nd_data?id=eq.${WSM_ROW}&select=payload,updated_at`,{headers:SB_HEADERS}); if(!r.ok) return false; const a=await r.json(); return (a&&a[0])||null; }catch(e){ return false; }
+}
+// 줄 쓰기 — ua 가 있으면 그 판일 때만 고침(겹치면 null), 없으면 새로 만듦 → 새 updated_at · 실패 false
+async function _wsMobPut(id,payload,ua){
+  const now=new Date().toISOString(), H=Object.assign({},SB_HEADERS,{Prefer:'return=representation'});
+  try{
+    if(ua){ const r=await _wsmF(`${SB_URL}/rest/v1/nd_data?id=eq.${id}&updated_at=eq.${encodeURIComponent(ua)}&select=updated_at`,{method:'PATCH',headers:H,body:JSON.stringify({payload,updated_at:now})});
+      if(!r.ok) return false; const a=await r.json(); return (a&&a[0])?(a[0].updated_at||now):null; }
+    const r=await _wsmF(`${SB_URL}/rest/v1/nd_data?select=updated_at`,{method:'POST',headers:H,body:JSON.stringify({id,payload,updated_at:now})});
+    if(r.ok){ const a=await r.json(); return (a&&a[0]&&a[0].updated_at)||now; }
+    return r.status===409?null:false;
+  }catch(e){ return false; }
+}
+// ── 휴대폰 쪽 ──
+function _wsMobLs(){ try{ return JSON.parse(localStorage.getItem(WSM_LS)||'null'); }catch(e){ return null; } }
+function _wsMobSaveLocal(){
+  clearTimeout(_wsm.timer); _wsm.timer=0;
+  if(!_ws.mob||!_ws.ready) return;
+  try{ localStorage.setItem(WSM_LS,JSON.stringify({doc:_wsDoc(),sv:_wsm.sv,ua:_wsm.ua,uh:_wsm.uh,bdh:_wsm.bdh,at:_ws.savedAt||''})); }
+  catch(e){ if(Date.now()-_ws.failToast>60e3){ _ws.failToast=Date.now(); toast('휴대폰에 저장할 자리가 모자라요 — 배포하면 서버로 가요','error'); } }
+  try{ _wsTabsRender(); }catch(e){}
+}
+function _wsMobDirty(){ try{ return _wsmH(_wsDoc())!==_wsm.uh; }catch(e){ return true; } }
+function _wsMobOpen(doc,meta){
+  _ws.mob=true; _wsApply(doc,0);
+  _wsm.sv=String(meta.sv??''); _wsm.ua=meta.ua||''; _wsm.uh=meta.uh!=null?meta.uh:_wsmH(_wsDoc()); _wsm.bdh=meta.bdh!=null?meta.bdh:_wsmH(data.draft||{}); _ws.savedAt=meta.at||'';
+  _wsm.state=''; _wsMobSaveLocal();
+  if(typeof currentView!=='undefined'&&currentView==='workshop') renderWorkshop();
+}
+function _wsMobEnter(){
+  if(_ws.ready||['wait','load','none','empty','err'].includes(_wsm.state)) return;   // 받는 중이거나 안내 카드의 버튼으로
+  const ls=_wsMobLs();
+  if(ls&&ls.doc&&Array.isArray(ls.doc.list)){
+    _wsMobOpen(ls.doc,{sv:ls.sv,ua:ls.ua,uh:ls.uh||'',bdh:ls.bdh||'',at:ls.at});
+    if(!_wsMobDirty()) _wsMobRequest(true);   // 안 고친 사본이면 회사 최신을 조용히 받아 바꿈
+    return;
+  }
+  _wsMobRequest(false);
+}
+// 회사 PC에 "초안 주세요" → 답(done) 올 때까지 작은 확인(8초마다, 최대 2분 반)
+async function _wsMobRequest(quiet){
+  clearTimeout(_wsm.poll);
+  const at=new Date().toISOString(); _wsm.req=at;
+  if(!quiet){ _wsm.state='wait'; _wsGate(); }
+  const ms=await _wsMobMetas();
+  if(ms===false){ if(!quiet){ _wsm.state='err'; _wsGate(); } return; }
+  let put=await _wsMobPut(WSM_REQ,{at,done:ms.q?ms.q.done||'':''},ms.q?ms.q.updated_at:null);
+  if(put===null){ const m2=await _wsMobMetas(); put=m2?await _wsMobPut(WSM_REQ,{at,done:m2.q?m2.q.done||'':''},m2.q?m2.q.updated_at:null):false; }
+  if(!put){ if(!quiet){ _wsm.state='err'; _wsGate(); } return; }
+  const t0=Date.now();
+  const poll=async()=>{
+    if(_wsm.req!==at) return;
+    const s=await _wsMobMetas();
+    if(s&&s.q&&s.q.done&&s.q.done>=at){ _wsm.req=''; return _wsMobFetch(quiet); }
+    if(Date.now()-t0>150e3){ _wsm.req=''; if(!quiet){ _wsm.old=s&&s.m?s.m:null; _wsm.state='none'; _wsGate(); } return; }
+    _wsm.poll=setTimeout(poll,8000);
+  };
+  _wsm.poll=setTimeout(poll,3000);
+}
+async function _wsMobFetch(quiet){
+  const row=await _wsMobRow();
+  if(row===false){ if(!quiet){ _wsm.state='err'; _wsGate(); } return; }
+  const p=row&&row.payload;
+  if(!p||!p.doc||!Array.isArray(p.doc.list)){ if(!quiet){ _wsm.state='empty'; _wsGate(); } return; }
+  const meta={sv:p.sv,ua:row.updated_at,at:p.by==='pc'?'':p.at};
+  if(quiet){
+    if(!_ws.ready||_wsMobDirty()) return;   // 그새 고쳤으면 휴대폰 것 그대로(배포하면 PC가 PC 판을 따로 남김)
+    if(_wsmH(p.doc)===_wsmH(_wsDoc())){ _wsm.sv=String(p.sv??''); _wsm.ua=row.updated_at; _wsm.uh=_wsmH(_wsDoc()); _wsm.bdh=p.dh||_wsmH(data.draft||{}); _wsMobSaveLocal(); return; }
+    _wsMobOpen(p.doc,meta); toast('회사 PC의 최신 초안으로 바꿨어요','success'); return;
+  }
+  _wsMobOpen(p.doc,meta);
+}
+function _wsMobOld(){ _wsm.state='load'; _wsGate(); _wsMobFetch(false); }
+function _wsMobRetry(){ _wsm.state=''; _wsMobRequest(false); }
+function _wsMobBlank(){
+  if(!confirm('빈 초안으로 시작할까요?\n\n회사 PC에 있던 초안은 지워지지 않아요 — 배포하면 이 초안이 회사 작성소에 새 탭으로 들어가요.')) return;
+  const id='m'+Date.now().toString(36);
+  _wsMobOpen({list:[{id,name:'휴대폰 초안'}],active:id,draft:{schedule:{},newLeaves:{}}},{sv:'',ua:'',uh:'',bdh:'',at:''});
+}
+// 저장(saveData)마다 — 이 휴대폰에만(0.4초 모아)
+function _wsMobAfterSave(){ clearTimeout(_wsm.timer); _wsm.timer=setTimeout(_wsMobSaveLocal,400); }
+// 배포(js/publish.js publishSchedule) 뒤 — 이때만 서버로(회사 PC가 1분 안에 공유 폴더로 들여감)
+async function _wsMobPublished(){
+  if(!_ws.mob||!_ws.ready||isAdminTest) return true;
+  _wsMobSaveLocal();
+  const doc=_wsDoc(), h=_wsmH(doc), dh=_wsmH(doc.draft||{});
+  if(h===_wsm.uh) return true;
+  for(let i=0;i<3;i++){
+    const now=new Date().toISOString();
+    const ua=await _wsMobPut(WSM_ROW,{doc,sv:_wsm.sv,by:'phone',at:now,dh},_wsm.ua||null);
+    if(ua){ _wsm.ua=ua; _wsm.uh=h; _wsm.bdh=dh; _ws.savedAt=now; _wsMobSaveLocal(); return true; }
+    if(ua===false) break;
+    const ms=await _wsMobMetas(); if(!ms) break;   // 그새 회사 PC가 바꿈 — 내 초안을 그대로 들여간 것이면 그 판으로, PC에서 고친 것이면 옛 판 그대로(PC가 PC 판을 새 탭으로 남김)
+    _wsm.ua=ms.m?ms.m.updated_at:'';
+    if(ms.m&&ms.m.dh&&ms.m.dh===_wsm.bdh) _wsm.sv=String(ms.m.sv??'');
+  }
+  toast('초안을 회사 PC로 보내지 못했어요 — 이 휴대폰엔 남아 있어요. 다시 배포해 주세요.','error');
+  return false;
+}
+// ── 회사 PC 쪽(공유 폴더 쓰는 앱) ──
+// 휴대폰이 배포한 초안을 공유 폴더로 → 들여왔는지
+async function _wsMobPull(m){
+  if(!_wsAvail()||(typeof isAdminTest!=='undefined'&&isAdminTest)) return false;
+  if(_ws.timer||_ws.writing) return false;   // 이 PC 가 쓰는 중 — 다음에
+  const row=await _wsMobRow(); const p=row&&row.payload;
+  if(!p||p.by!=='phone'||!p.doc||!Array.isArray(p.doc.list)) return false;
+  const r=await window.ndApp.shareRead(WS_DOC); if(!r||!r.ok) return false;
+  const cur=r.data&&typeof r.data==='object'?r.data:null, ph=p.doc, phDraft=ph.draft&&typeof ph.draft==='object'?ph.draft:{schedule:{},newLeaves:{}};
+  const list=(cur&&Array.isArray(cur.list)?cur.list:[]).map(x=>({id:String(x.id),name:String(x.name||'초안')}));
+  const active=String(ph.active||'m1'), pn=(ph.list.find(x=>String(x.id)===active)||{}).name;
+  if(!list.some(x=>x.id===active)) list.push({id:active,name:String(pn||'휴대폰 초안')});
+  const keep={};
+  if(cur&&cur.draft){
+    const same=String(p.sv??'')===String(r.ver)||(_wsm.last&&String(p.sv??'')===_wsm.last.from&&String(r.ver)===_wsm.last.to);
+    if(String(cur.active)!==active) keep[String(cur.active)]=cur.draft;   // PC에서 보던 다른 탭은 그대로 보관
+    else if(!same&&JSON.stringify(cur.draft)!==JSON.stringify(phDraft)){   // 그사이 PC 도 같은 탭을 고침 — PC 판을 새 탭으로 남김
+      const id='t'+Date.now().toString(36)+'pc', nm=((list.find(x=>x.id===active)||{}).name||'초안')+' (PC 판)';
+      list.splice(list.findIndex(x=>x.id===active)+1,0,{id,name:nm}); keep[id]=cur.draft;
+    }
+  }
+  if(Object.keys(keep).length&&!(await _wsTabsEdit(mm=>Object.assign(mm,keep)))) return false;
+  const doc={list,active,draft:phDraft};
+  const w=await window.ndApp.shareWrite(WS_DOC,doc,r.ver); if(!w||!w.ok) return false;   // 그새 바뀜 — 다음에
+  _wsm.last={from:String(p.sv??''),to:String(w.ver)};
+  await _wsMobPut(WSM_ROW,{doc,sv:String(w.ver),by:'pc',at:p.at,dh:p.dh||_wsmH(phDraft)},row.updated_at);   // 그새 휴대폰이 또 배포했으면 그대로 — 다음에 또 들여옴
+  if(_ws.ready&&!_ws.mob){ _wsApply(doc,w.ver); if(typeof currentView!=='undefined'&&currentView==='workshop'){ renderWorkshop(); if(isAdmin) toast('휴대폰에서 배포한 작성소 초안을 들여왔어요','success'); } }
+  return true;
+}
+// 휴대폰 요청에 답: 공유 폴더 초안(지금 탭)을 서버 줄로 → 답해도 되는지
+async function _wsMobPush(m){
+  const r=await window.ndApp.shareRead(WS_DOC); if(!r||!r.ok) return false;
+  if(!r.data||!Array.isArray(r.data.list)) return true;   // 초안 없음 — 휴대폰은 빈 초안으로
+  if(m&&m.by==='phone') return false;   // 휴대폰 것부터 들여옴
+  if(m&&String(m.sv)===String(r.ver)) return true;   // 이미 같음
+  const doc={list:r.data.list.map(x=>({id:String(x.id),name:String(x.name||'초안')})),active:String(r.data.active),draft:r.data.draft||{schedule:{},newLeaves:{}}};
+  const ua=await _wsMobPut(WSM_ROW,{doc,sv:String(r.ver),by:'pc',at:new Date().toISOString(),dh:_wsmH(doc.draft)},m?m.updated_at:null);
+  return !!ua;
+}
+// 1분마다(대표 PC 이거나 작성소를 연 PC 만) — 작은 확인 하나, 일이 있을 때만 올림·들여옴
+async function _wsMobTick(){
+  if(_wsm.busy||!_wsAvail()||(typeof isAdminTest!=='undefined'&&isAdminTest)) return;
+  let lead=false; try{ const st=window.ndApp.relayStatus?await window.ndApp.relayStatus():null; lead=!!(st&&st.leading); }catch(e){}
+  if(!lead&&!_ws.ready) return;
+  _wsm.busy=true;
+  try{
+    let ms=await _wsMobMetas(); if(!ms) return;
+    if(ms.m&&ms.m.by==='phone'){ if(await _wsMobPull(ms.m)){ ms=await _wsMobMetas(); if(!ms) return; } }
+    const q=ms.q;
+    if(q&&q.at&&q.done!==q.at&&(await _wsMobPush(ms.m))) await _wsMobPut(WSM_REQ,{at:q.at,done:q.at},q.updated_at);
+  }catch(e){}
+  finally{ _wsm.busy=false; }
+}
+if(typeof window!=='undefined'&&window.ndApp&&typeof setInterval==='function'){ setTimeout(_wsMobTick,20e3); setInterval(_wsMobTick,60e3); }
+// 회사 PC 작성소에 들어올 때 — 휴대폰이 배포한 게 있으면 먼저 들여옴
+async function _wsMobPullIfAny(){
+  if(_wsm.busy) return; _wsm.busy=true;
+  try{ const ms=await _wsMobMetas(); if(ms&&ms.m&&ms.m.by==='phone') await _wsMobPull(ms.m); }catch(e){}
+  finally{ _wsm.busy=false; }
 }
 
 // ===== 작성소 칸 오른쪽 클릭 메뉴(11-10 사용자: "오른쪽 클릭해서 입력할 수 있는 모든 옵션이 잘 정리돼서 나오면", "분류를 골라 색을 칠하고 이름은 키보드로") =====

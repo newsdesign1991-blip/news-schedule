@@ -96,7 +96,8 @@ body.ws-coldragging, body.ws-coldragging * { user-select: none !important; -webk
 .ws-gate-card h3 { margin:0 0 8px; font-size:17px; font-weight:800; color:var(--text); }
 .ws-gate-card p { margin:0 0 14px; font-size:13px; line-height:1.6; color:var(--muted); }
 .ws-gate-card p:last-child { margin-bottom:0; }
-html:not(.nd-app) #nav-workshop, html:not(.nd-app) .snav-btn[data-view="workshop"], html:not(.nd-app) #fnav-workshop { display:none !important; }
+.ws-gate-btns { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; }
+/* 12-14: 휴대폰·브라우저 관리자도 작성소(회사 PC가 보내 준 초안, js/workshop.js _wsMob*) — 예전 html:not(.nd-app) 숨김 규칙 뺌 */
 /* 작성소 칸 오른쪽 클릭 메뉴(11-10) — 토스 카드, 묶음별 칩 */
 .ws-ctx { position:fixed; z-index:100001; width:min(380px,calc(100vw - 16px)); display:flex; flex-direction:column; background:var(--surface); color:var(--text); border:1px solid var(--border); border-radius:18px; box-shadow:0 18px 44px -12px rgba(15,23,42,.35); overflow:hidden; animation:ndModalFade .16s ease both; }
 .ws-ctx-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:12px 14px 10px; background:var(--surface2); border-bottom:1px solid var(--border); }
