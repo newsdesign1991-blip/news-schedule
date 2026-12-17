@@ -149,20 +149,37 @@ async function _ctrRead() {
 }
 
 // ===== 볼 수 있는 사람인지(로그인할 때 한 번) — js/login-ui.js _updateUserHeader 에서 부름 =====
+const _ctrMe = () => (currentUser && currentUser.staffId && !currentUser.adminRole && currentUser.authToken) || '';
 function ctrAccess(force) {
-  const token = (currentUser && currentUser.staffId && !currentUser.adminRole && currentUser.authToken) || '';
+  const token = _ctrMe();
   if (token !== _ctr.token) { _ctrSetOk(false); _ctr = _ctrBlank(token); }   // 다른 사람으로 로그인·로그아웃 → 받아 둔 명단을 바로 버림
   if (!token || !_ctrPc() || !_ctrWide() || (_ctr.asked && !force)) return;   // PC 앱에서만(공유 폴더) — 휴대폰·브라우저는 안 물음
   _ctr.asked = true;
-  _ctrApi('can').then(r => { if (token===_ctr.token) _ctrSetOk(!!r.view); }).catch(() => { if (token===_ctr.token) _ctr.asked = false; });   // 못 물었으면 다음 로그인 확인 때 다시
+  _ctrApi('can').then(r => {
+    if (token!==_ctr.token) return;
+    if (token!==_ctrMe()) { _ctr.asked = false; return; }   // 묻는 사이 로그인이 바뀜 — 앞사람의 답으로는 안 만듦
+    if (_ctr.ok && !r.view) toast('이 명단을 볼 권한이 없어졌어요.','error');
+    _ctrSetOk(!!r.view);
+  }).catch(e => { if (token!==_ctr.token) return; _ctr.asked = false; if (e.status===401 || e.status===403) _ctrSetOk(false); });   // 못 물었으면 다음 로그인 확인 때 다시
 }
+setInterval(() => { if (_ctr.ok) ctrAccess(true); }, 300000);   // 보이는 사람만 5분마다 다시 물음 — 켜 둔 채 권한을 빼면 항목도 사라지게
 function _ctrSetOk(ok) {
   _ctr.ok = ok; document.body.classList.toggle('ctr-ok', ok);
-  if (ok) return;
+  if (ok) return _ctrMount();
   _ctr.rows = null; _ctr.undo = [];
-  const root = document.getElementById('ctr-root'); if (root && root.dataset.built) { root.replaceWith(root.cloneNode(false)); delete document.getElementById('ctr-root').dataset.built; }
   if (currentView==='contract') showView('home');
+  document.querySelectorAll('.snav-ctr, .ctr-glow, #view-contract').forEach(x => x.remove());
 }
+// 메뉴 항목·화면·배경 빛은 페이지에 아예 없다가, 서버가 '볼 수 있는 사람'이라고 답했을 때만 만듦(12-17 사용자: 지정된 사람이 아니면 항목 자체가 없어야 함)
+function _ctrMount() {
+  if (document.querySelector('.snav-ctr')) return;
+  const b = document.createElement('button'); b.className = 'snav-btn snav-ctr'; b.dataset.view = 'contract'; b.onclick = () => showView('contract');
+  b.innerHTML = '<svg class="snav-ic" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M9.5 2.5a1 1 0 0 0-1 1V4H5.5A3.5 3.5 0 0 0 2 7.5v10A3.5 3.5 0 0 0 5.5 21h13a3.5 3.5 0 0 0 3.5-3.5v-10A3.5 3.5 0 0 0 18.5 4h-3v-.5a1 1 0 1 0-2 0V4h-3v-.5a1 1 0 0 0-1-1zM8.7 8.600a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4zM5 16.7c.35-1.75 1.85-2.7 3.7-2.7s3.350.95 3.7 2.7a.7.7 0 0 1-.7.8h-6a.7.7 0 0 1-.7-.8zM14.8 9.5a1 1 0 1 0 0 2h3.2a1 1 0 1 0 0-2h-3.2zm0 4a1 1 0 1 0 0 2h3.2a1 1 0 1 0 0-2h-3.2z"/></svg><span>파견·프리랜서</span>';
+  document.querySelector('#side-nav .snav-btn[data-view="leavereq"]').after(b);
+  const v = document.createElement('div'); v.className = 'view'; v.id = 'view-contract'; v.innerHTML = '<div id="ctr-root"></div>'; document.querySelector('main').append(v);
+  const g = document.createElement('div'); g.className = 'ctr-glow'; g.setAttribute('aria-hidden','true'); document.querySelector('main').before(g);   // 배경 빛은 .view 밖에 — 안에 두면 밀려 들어오는 동안 네모로 잘림
+}
+if (!_ctr.ok) document.querySelectorAll('.snav-ctr, .ctr-glow, #view-contract').forEach(x => x.remove());   // 배포 직후 옛 페이지(항목이 박혀 있던 판)와 섞여도 안 남게
 matchMedia('(min-width:1001px)').addEventListener('change', () => { if (typeof currentUser!=='undefined') ctrAccess(); });
 if (typeof currentUser!=='undefined' && currentUser) ctrAccess();   // 로그인 확인이 이 파일보다 먼저 끝났을 때(빠른 부팅)
 
@@ -255,6 +272,7 @@ function _ctrTake(rows) {   // 공유 폴더의 최신 명단(다른 사람이 �
   _ctr.rows = rows;
   if (first || !_ctr.edit) _ctrReorder();
   if (same && _ctrTyping()) _ctrSync(); else _ctrPaint();
+  const root = first && document.getElementById('ctr-root'); if (root) { root.classList.add('in'); setTimeout(() => root.classList.remove('in'), 600); }   // 처음 받은 명단은 부드럽게 나타나게
 }
 function _ctrFail(e) {
   if (e.status===403) { toast('이 명단을 볼 권한이 없어졌어요.','error'); _ctrSetOk(false); return; }
@@ -266,8 +284,7 @@ const _ctrTyping = () => { const a = document.activeElement; return !!(a && a.cl
 
 function _ctrBuild(root) {
   root.dataset.built = '1';
-  root.innerHTML = `<div class="ctr-glow" aria-hidden="true"></div>
-    <div class="ctr-hero"><span class="ctr-ic">${_ctrI.page}</span>
+  root.innerHTML = `<div class="ctr-hero"><span class="ctr-ic">${_ctrI.page}</span>
       <div class="ctr-actions"><span class="ctr-stat" id="ctr-stat" role="status"></span>
         <div class="ctr-gz" role="group" aria-label="표 크기"><button type="button" data-z="-1" title="표 작게 (Ctrl + 휠)" aria-label="표 작게">${_ctrI.minus}</button><button type="button" class="ctr-gz-v" data-z="0" title="표 원래 크기(100%)로"></button><button type="button" data-z="1" title="표 크게 (Ctrl + 휠)" aria-label="표 크게">${_ctrI.plus}</button></div>
         <label class="ctr-search">${_ctrI.search}<input id="ctr-search" type="text" placeholder="이름, 전임자, 비고 검색" autocomplete="off" spellcheck="false" aria-label="검색"></label>
@@ -316,7 +333,7 @@ function _ctrHint() { const b = document.querySelector('#ctr-root .ctr-editbtn')
 
 function _ctrPaint() {
   const root = document.getElementById('ctr-root'); if (!root || !root.dataset.built) return;
-  root.classList.toggle('edit', _ctr.edit);
+  root.classList.toggle('edit', _ctr.edit); root.classList.toggle('wait', !_ctr.rows && !_ctr.err);
   const b = root.querySelector('.ctr-editbtn'); b.setAttribute('aria-pressed', _ctr.edit); b.innerHTML = _ctr.edit ? `${_ctrI.check}<span>편집 끝</span>` : `${_ctrI.pencil}<span>편집</span>`; b.disabled = !_ctr.rows;
   _ctrHead(); _ctrSum(); _ctrRows(); _ctrStat();
 }

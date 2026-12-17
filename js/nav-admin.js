@@ -2,6 +2,7 @@
 // ===== NAV =====
 function showView(v) {
   const _prevView = currentView;   // 슬라이드 방향 판단용
+  if (v==='contract' && !document.getElementById('view-contract')) v = 'home';   // 파견·프리랜서: 볼 수 있는 사람에게만 화면이 있음(js/contract-staff.js _ctrMount)
   document.querySelectorAll('.view').forEach(el => el.classList.remove('active','nd-slide-r','nd-slide-l'));
   document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
   const _tv = document.getElementById('view-'+v);

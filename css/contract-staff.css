@@ -1,8 +1,7 @@
 /* [모듈] css/contract-staff.css — 파견·프리랜서 근무자 관리(js/contract-staff.js). 디지털 트윈 AssetMap 자산관리 화면(src/style.css .page-hero·.lic-grid)의 모양을 이 앱 색 변수로 옮김 */
 
-/* 왼쪽 메뉴: 권한 받은 사람만(서버가 확인 — 숨김은 보기 좋으라고, 막는 건 서버) */
-#side-nav .snav-ctr { display:none; }
-body.ctr-ok #side-nav .snav-ctr { display:flex; }
+/* 항목은 js 가 권한 받은 사람에게만 만듦. 이 줄은 한 번 더 막는 것 — 지우지 말 것: 배포 직후 옛 페이지 + 새 css 로 섞이면 옛 페이지에 박힌 항목이 모두에게 보임 */
+body:not(.ctr-ok) :is(.snav-ctr, .ctr-glow, #view-contract) { display:none !important; }
 
 #ctr-root { --ctr-ink:#0f172a; --ctr-soft:#5b6472; --ctr-strong:#3f4754; --ctr-line:#e3e9f1; --ctr-th:#f7f9fc; --ctr-let:#f1f4f8; --ctr-faint:#a3afbf; --ctr-focus:#2f77f6;
   /* 구분 색 = 관리대장 엑셀의 칸 색(파견 #BDD7EE · 프리랜서 #FFE699). a = 구분 칸, b = 나머지 칸, l = 칸 선, t = 구분 글자 */
@@ -15,9 +14,17 @@ body.ctr-ok #side-nav .snav-ctr { display:flex; }
 
 body:has(#view-contract.active) { min-height:0; }   /* 몸통 최소 높이(100vh) + 머리줄 위 여백 12px 때문에 생기던 바깥 스크롤 막대 없앰 */
 
+main:has(#view-contract.active) { overflow-x:clip; }   /* 옆에서 밀려 들어오는 순간(44px) 스크롤 막대가 번쩍하지 않게 */
+
 /* 왼쪽 위에서 아주 옅게 번지는 빛(AssetMap .brand-glow) — 파견 파랑에서 프리랜서 노랑으로 */
-.ctr-glow { position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(circle 1050px at 0 0, rgba(64,150,235,.22) 0%, rgba(96,170,240,.15) 38%, rgba(250,205,100,.085) 70%, rgba(250,205,100,0) 100%); }
-.view.nd-slide-r .ctr-glow, .view.nd-slide-l .ctr-glow { inset:-100vh -100vw; background-position:100vw 100vh; background-repeat:no-repeat; }
+.ctr-glow { position:fixed; inset:0; z-index:-1; pointer-events:none; opacity:0; transition:opacity .3s ease; background:radial-gradient(circle 1050px at 0 0, rgba(64,150,235,.22) 0%, rgba(96,170,240,.15) 38%, rgba(250,205,100,.085) 70%, rgba(250,205,100,0) 100%); }
+body:has(#view-contract.active) .ctr-glow { opacity:1; transition-duration:.55s; }   /* 화면(.view) 밖에 있어서 밀려 들어오는 동안에도 안 움직이고 서서히 밝아짐 */
+/* 처음 열 때: 명단이 오기 전엔 빈 표를 안 보여 주고, 오면 부드럽게(늦을 때만 '불러오는 중' 글) */
+#ctr-root.wait .ctr-scroll { opacity:0; }
+#ctr-root.wait .ctr-sum { animation:ctrWait .3s .7s backwards; }
+#ctr-root.in :is(.ctr-sum, .ctr-scroll) { animation:ctrIn .45s cubic-bezier(.22,1,.36,1); }
+@keyframes ctrWait { from { opacity:0; } }
+@keyframes ctrIn { from { opacity:0; transform:translateY(10px); } }
 
 html.nd-app body:has(#view-contract.active) #nd-titlebar { background:transparent; }   /* 앱 제목줄까지 이어지게(이 화면은 페이지가 안 굴러서 밑으로 비칠 글이 없음) */
 

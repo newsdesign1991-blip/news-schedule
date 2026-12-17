@@ -53,6 +53,7 @@ function logoutUser() {
 }
 function _givenName(n){ n=(n||'').trim(); var T=['제갈','남궁','황보','선우','사공','서문','독고','동방']; for(var i=0;i<T.length;i++){ if(n.length>=3 && n.indexOf(T[i])===0) return n.slice(2); } return n.length>1?n.slice(1):n; }
 function _updateUserHeader() {
+  if (typeof ctrAccess==='function') ctrAccess();   // 파견·프리랜서 메뉴(js/contract-staff.js) — 맨 먼저: 다른 사람이면 바로 없애고, 볼 수 있는 사람인지 서버에 물음
   if (typeof ndNotifyPromptSoon === 'function' && currentUser && currentUser.staffId) ndNotifyPromptSoon();   // 처음 로그인하면 알림 켜기 안내(js/onboard.js)
   const _hu = document.getElementById('hdr-user');
   if (_hu) _hu.innerHTML = (currentUser && currentUser.name)
@@ -66,7 +67,6 @@ function _updateUserHeader() {
   mb.classList.remove('logged');
   if (typeof ND_APP!=='undefined' && ND_APP && typeof _ndTitlebarSync==='function') _ndTitlebarSync();   // 근무표 앱 제목줄의 [알림 설정](로그인한 직원만)
   if (typeof alarmLoad==='function') alarmLoad(true);   // 알림함 종(js/alarms.js) — 로그인·로그아웃 때
-  if (typeof ctrAccess==='function') ctrAccess();   // 파견·프리랜서 메뉴(js/contract-staff.js) — 볼 수 있는 사람인지 서버에 물음
 }
 // ===== 상단 통합 메뉴 (컨텍스트 메뉴) =====
 function toggleHdrMenu(e){
