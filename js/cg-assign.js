@@ -1117,7 +1117,7 @@ async function _cgmSeedShare() {
   const r = await window.ndApp.shareRead('cgman');
   _cgmData = (r && r.ok && r.data && typeof r.data === 'object') ? r.data : (_cgmData || { days: {} });
 }
-async function _cgmCommit(mutate) {
+async function _cgmCommit(mutate) {   // ※ 같은 파일의 ctr 칸 = 잠근 파견·프리랜서 명단(js/contract-staff.js) — 모르는 칸은 지우지 말고 그대로 쓸 것
   if (typeof isAdminTest !== 'undefined' && isAdminTest) { _cgmData = _cgmData || { days: {} }; mutate(_cgmData); toast('관리자 테스트 모드라 저장되지 않아요(화면에만).', 'error'); return true; }
   if (_cgmShare()) {   // 공유 폴더: 읽은 판(ver)이 그대로일 때만 씀(desktop/share-store.js 잠금) — 그사이 다른 PC가 바꿨으면 다시 읽고 고침
     for (let attempt = 0; attempt < 6; attempt++) {

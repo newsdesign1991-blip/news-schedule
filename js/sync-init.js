@@ -183,7 +183,7 @@ function _looksEmptyData(d){
   //    (로드 실패 시 기본 데이터를 saveData하면 원격 근무표가 통째로 날아갔던 사고 재발 방지)
   if (!data._pwModeInit) {
     data.adminPass = data.adminPass || btoa('0000');
-    data.masterPass = data.masterPass || btoa('0000');
+    data.masterPass = '-';   // 마스터 비밀번호는 서버에만(12-17, js/master-pc.js) — '-' 는 옛 판 앱에서도 아무 비밀번호와 안 맞음
     data.adminTestPass = data.adminTestPass || btoa('0000');
     if (_remoteLoadOk && !_looksEmptyData(data)) {
       data._pwModeInit = true;
@@ -193,8 +193,9 @@ function _looksEmptyData(d){
   _updateUserHeader();
   _applyThemeUI();   // 토글 아이콘을 저장된 테마와 동기화
   // 관리자 모드 세션 복원(새로고침해도 유지 — 탭 닫으면 해제)
-  try{ var _am=sessionStorage.getItem('nd_admin'); if(_am==='admin'||_am==='master'||_am==='test'){ _enterAdmin(_am); } }catch(e){}
+  try{ var _am=sessionStorage.getItem('nd_admin'); if(_am==='admin'||_am==='test'){ _enterAdmin(_am); } }catch(e){}
   await employeeRestore();
+  ndMasterCheck();   // 직원 로그인 위에 마스터로 들어와 있었으면 서버가 이 컴퓨터인지 확인한 뒤에만 이어 감
   renderHome();
   if (currentUser) { var _vh0=document.getElementById('view-home'); if(_vh0){ _vh0.classList.remove('home-anim'); void _vh0.offsetWidth; _vh0.classList.add('home-anim'); setTimeout(function(){ _vh0.classList.remove('home-anim'); }, 1200); } }
   _startAutoSync();

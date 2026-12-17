@@ -1,10 +1,14 @@
 let employeePending=null,employeeBusy=false,employeeAdminPass='',employeeAdminMode='';
 const employeeEsc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function employeeApi(action,extra={}){
- let res;try{res=await fetch(SB_URL+'/functions/v1/employee-auth',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({action,token:currentUser?.authToken||employeePending?.authToken||'',...extra})});}catch(e){throw new Error(e.message==='Design preview is read-only'?'디자인 시안에서는 로그인할 수 없습니다. 실제 앱에서 로그인해 주세요.':'로그인 서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.')}
+ const body={action,token:currentUser?.authToken||employeePending?.authToken||'',...extra};
+ return typeof ndMasterNeeds==='function'&&ndMasterNeeds(body)?ndMasterSend(body,employeeSend):employeeSend(body);   // 마스터 요청은 이 컴퓨터의 서명을 붙임(js/master-pc.js)
+}
+async function employeeSend(body){
+ let res;try{res=await fetch(SB_URL+'/functions/v1/employee-auth',{method:'POST',headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});}catch(e){throw new Error(e.message==='Design preview is read-only'?'디자인 시안에서는 로그인할 수 없습니다. 실제 앱에서 로그인해 주세요.':'로그인 서버에 연결하지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해 주세요.')}
  return employeeParse(res);
 }
-async function employeeParse(res){const r=await res.json();if(!res.ok){const e=new Error(r.error||'연결하지 못했습니다.');e.status=res.status;throw e}return r}
+async function employeeParse(res){const r=await res.json();if(!res.ok){const e=Object.assign(new Error(r.error||'연결하지 못했습니다.'),{status:res.status,code:r.code,open:r.open,now:r.now});throw e}return r}
 function employeeAdminCredential(mode,password){employeeAdminPass=mode==='test'?'':password;employeeAdminMode=mode==='test'?'':mode}
 function employeeClearAdmin(){employeeAdminPass='';employeeAdminMode='';const host=document.getElementById('employee-accounts');if(host)host.replaceChildren()}
 function employeeLoginScreen(message=''){
@@ -45,11 +49,10 @@ async function employeeRestore(){
  }
 }
 function employeeAdminDialog(mode='admin'){
- mode=mode==='master'?'master':'admin';
+ if(mode==='master')return ndMasterDialog();   // 정해진 컴퓨터에서만(js/master-pc.js)
  document.getElementById('employee-admin-login')?.remove();const el=document.createElement('div');el.id='employee-admin-login';el.className='nd-modal';
  el.innerHTML='<div class="nd-pop employee-dialog" role="dialog" aria-modal="true" aria-labelledby="employee-admin-title"><div class="employee-head"><h2 id="employee-admin-title">관리자 로그인</h2></div><form class="employee-form"><label>비밀번호<input id="employee-admin-pin" type="password" autocomplete="current-password" required></label><p id="employee-admin-login-error" role="status"></p><button class="btn btn-primary" type="submit">로그인</button><button class="btn btn-outline" type="button" onclick="document.getElementById(&quot;employee-admin-login&quot;).remove()">돌아가기</button></form></div>';
- el.querySelector('#employee-admin-title').textContent=mode==='master'?'마스터 로그인':'관리자 로그인';
- el.querySelector('form').onsubmit=async e=>{e.preventDefault();if(employeeBusy)return;employeeBusy=true;try{const r=await employeeApi('adminLogin',{mode,password:document.getElementById('employee-admin-pin').value});currentUser=r.user;localStorage.setItem(USER_KEY,JSON.stringify(currentUser));el.remove();document.getElementById('login-overlay').style.display='none';_updateUserHeader();_enterAdmin(currentUser.adminRole);showView('admin')}catch(err){document.getElementById('employee-admin-login-error').textContent=err.message}finally{employeeBusy=false}};
+ el.querySelector('form').onsubmit=async e=>{e.preventDefault();if(employeeBusy)return;employeeBusy=true;try{const r=await employeeApi('adminLogin',{mode:'admin',password:document.getElementById('employee-admin-pin').value});currentUser=r.user;localStorage.setItem(USER_KEY,JSON.stringify(currentUser));el.remove();document.getElementById('login-overlay').style.display='none';_updateUserHeader();_enterAdmin(currentUser.adminRole);showView('admin')}catch(err){document.getElementById('employee-admin-login-error').textContent=err.message}finally{employeeBusy=false}};
  document.body.appendChild(el);
 }
 async function employeeLogin(){
@@ -71,16 +74,16 @@ async function employeeChange(){
  if(!/^\d{6}$/.test(pin)||pin==='000000'){err.textContent='000000을 제외한 숫자 6자리로 입력하세요.';return}if(pin!==confirm){err.textContent='두 비밀번호가 일치하지 않습니다.';return}
  employeeBusy=true;try{const r=await employeeApi('change',{pin});employeeEnter(r.user)}catch(e){err.textContent=e.message}finally{employeeBusy=false}
 }
-async function employeeCheckSession(){if(document.hidden||!currentUser?.authToken||employeeBusy)return;try{const r=await employeeApi('session');if(r.mustChange)employeeLoginScreen('비밀번호를 다시 설정해 주세요.')}catch(e){if(e.status===401)employeeLoginScreen(e.message)}}
+async function employeeCheckSession(){if(document.hidden||!currentUser?.authToken||employeeBusy)return;try{const r=await employeeApi('session');if(r.mustChange)employeeLoginScreen('비밀번호를 다시 설정해 주세요.')}catch(e){if(e.status===401)employeeLoginScreen(e.message);return}if(isMaster)ndMasterCheck()}
 async function employeeAccounts(){
  const host=document.getElementById('employee-accounts');if(!host)return;
  if(!isAdmin||isAdminTest){host.textContent='관리자 또는 마스터 계정으로 이용해 주세요.';return}
- if(!employeeAdminPass&&!currentUser?.adminRole){host.innerHTML='<form class="employee-form" onsubmit="event.preventDefault();employeeUnlock()"><label>관리자 확인<input id="employee-admin-password" type="password" autocomplete="current-password" required placeholder="현재 모드의 비밀번호"></label><button class="btn btn-primary">확인</button><p id="employee-admin-error" role="status"></p></form>';return}
+ if(!employeeAdminPass&&!currentUser?.adminRole&&!isMaster){host.innerHTML='<form class="employee-form" onsubmit="event.preventDefault();employeeUnlock()"><label>관리자 확인<input id="employee-admin-password" type="password" autocomplete="current-password" required placeholder="현재 모드의 비밀번호"></label><button class="btn btn-primary">확인</button><p id="employee-admin-error" role="status"></p></form>';return}
  host.textContent='직원 계정을 불러오는 중…';
  try{
   // PC 근무표 앱 판(10-22 사용자): 로그인 기록(login_log)에서 이 사람이 쓴 근무표 앱 PC 마다 판 — 두 대면 둘 다, 최신 아니면 주황, 7일 넘게 기록 없으면 흐리게
   const logP=fetch(SB_URL+'/rest/v1/login_log?select=device_id,staff_id,name,ua,last_login&order=last_login.desc',{headers:{apikey:SB_KEY,Authorization:'Bearer '+SB_KEY}}).then(x=>x.ok?x.json():[]).catch(()=>[]);
-  const r=await employeeApi('accounts',{adminPassword:employeeAdminPass,mode:employeeAdminMode});
+  const r=await employeeApi('accounts',ndAdminAuth());
   const appBy={};let newest='';
   const logRows=await logP, phoneBy={};   // 휴대폰 앱(홈 화면)으로 쓴 사람(10-22) — 7일 넘게 기록 없으면 흐리게
   if(typeof _ndPwa==='function')logRows.filter(x=>_ndPwa(x.ua)).forEach(x=>{phoneBy[x.staff_id]=phoneBy[x.staff_id]||_ndRecentLog(x)});
@@ -96,14 +99,15 @@ async function employeeAccounts(){
   // 카드 = 직원 관리 카드(css/admin.css .staff-card)와 같은 세로형·부서 색 빛(10-22), 비밀번호 설정 완료는 카드 전체 파랑(글자 표시는 뺌), 칩은 PC 앱 판만
   const card=(a,g)=>`<div class="staff-card ea-card" style="--dc:${typeof staffDeptColor==='function'?staffDeptColor(a.dept):'#64748b'}" data-password-ready="${a.mustChange===false}"><div class="sc-body"><div class="sc-name-row"><span class="sc-name">${employeeEsc(a.name)}</span><span class="dept-badge ${employeeEsc(a.dept)}" style="font-size:9.5px;">${employeeEsc(a.dept)}</span></div><div class="sc-sub">${g.title}</div><div class="sc-tags">${verChips(a)}${a.staffId in phoneBy?`<em class="ea-ver ea-phone${phoneBy[a.staffId]?'':' stale'}" title="휴대폰 앱(홈 화면)으로 써요${phoneBy[a.staffId]?'':' — 7일 넘게 기록 없음'}" aria-label="휴대폰 앱 사용"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg></em>`:''}</div>${notifyRow(a)}${r.master?`<details class="ea-pw"><summary>비밀번호 보기</summary><output>${employeeEsc(a.pin)}</output></details>`:''}<div class="ea-bot"><button class="btn btn-outline" data-reset-id="${employeeEsc(a.staffId)}">초기화</button></div></div></div>`;
   host.innerHTML=`<p class="employee-hint">${r.master?'마스터 모드에서는 직원 비밀번호를 조회하고 초기화할 수 있습니다.':'관리자 모드에서는 직원 비밀번호를 초기화할 수 있습니다.'}</p><p class="employee-hint">파란색 카드는 비밀번호 설정이 완료된 계정입니다.</p>${hasNotify?`<p class="employee-hint">알림을 켠 사람: PC ${ntCount('pc')}명 · 모바일 ${ntCount('mobile')}명 (전체 ${r.accounts.length}명)</p>`:''}<div class="staff-cards-wrap ea-wrap">`+groups.map(g=>`<section class="sc-section" aria-label="${g.title}"><h4 class="sc-sec-h ${g.type}">${g.title} <span class="sc-sec-cnt">${g.accounts.length}명</span></h4><div class="staff-cards">${g.accounts.length?g.accounts.map(a=>card(a,g)).join(''):'<div class="sc-empty">해당 계정이 없습니다.</div>'}</div></section>`).join('')+'</div>';
+  if(r.master&&typeof ctrMountGrants==='function')ctrMountGrants(host,r.accounts);   // 파견·프리랜서 명단 볼 수 있는 사람 넣고 빼기(12-17, 마스터만)
   host.querySelectorAll('[data-reset-id]').forEach(button=>button.onclick=()=>employeeReset(button.dataset.resetId,r.accounts.find(a=>a.staffId===button.dataset.resetId)?.name));
  }
  catch(e){employeeClearAdmin();host.textContent=e.message;const retry=document.createElement('button');retry.className='btn';retry.textContent='다시 확인';retry.onclick=employeeAccounts;host.appendChild(retry)}
 }
-function employeeUnlock(){employeeAdminCredential(isMaster?'master':'admin',document.getElementById('employee-admin-password').value);employeeAccounts()}
+function employeeUnlock(){employeeAdminCredential('admin',document.getElementById('employee-admin-password').value);employeeAccounts()}
 async function employeeReset(id,name){
  if(employeeBusy||!confirm(name+'님의 비밀번호를 000000으로 초기화할까요? 기존 로그인은 해제되고, 다음 로그인 시 새 비밀번호를 설정해야 합니다.'))return;
- employeeBusy=true;try{await employeeApi('reset',{staffId:id,adminPassword:employeeAdminPass,mode:employeeAdminMode});if(id===currentUser?.staffId)employeeLoginScreen('비밀번호가 000000으로 초기화되었습니다.');else{toast('초기화했습니다. 다음 로그인 시 변경해야 합니다.','success');await employeeAccounts()}}catch(e){toast(e.message,'error')}finally{employeeBusy=false}
+ employeeBusy=true;try{await employeeApi('reset',{staffId:id,...ndAdminAuth()});if(id===currentUser?.staffId)employeeLoginScreen('비밀번호가 000000으로 초기화되었습니다.');else{toast('초기화했습니다. 다음 로그인 시 변경해야 합니다.','success');await employeeAccounts()}}catch(e){toast(e.message,'error')}finally{employeeBusy=false}
 }
 // 11-21: 30초 → 30분(서버 함수 호출·전송량 줄이기). 다시 볼 때는 마지막 확인 5분 지났을 때만
 let _empChkAt=Date.now();

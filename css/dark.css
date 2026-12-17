@@ -53,7 +53,6 @@ body { transition: background-color .25s ease, color .25s ease; }
 /* 관리자 로그인 카드 */
 [data-theme="dark"] .login-box.lb-admin { background: linear-gradient(140deg,#33324a 0%,#2b2a3d 100%); }
 [data-theme="dark"] .login-box.lb-test { background: linear-gradient(140deg,#3b3a37 0%,#212121 100%); }
-[data-theme="dark"] .login-box.lb-master { background: linear-gradient(140deg,#3c3421 0%,#332c1b 100%); }
 [data-theme="dark"] .login-box { box-shadow: 0 10px 34px rgba(0,0,0,0.45); }
 [data-theme="dark"] .error-msg { color: #f08a80; }
 /* 근무표/작성소 공유 테이블(.excel-table) — 주말/공휴일/오늘/합계 행·헤더 */

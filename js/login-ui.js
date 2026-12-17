@@ -66,6 +66,7 @@ function _updateUserHeader() {
   mb.classList.remove('logged');
   if (typeof ND_APP!=='undefined' && ND_APP && typeof _ndTitlebarSync==='function') _ndTitlebarSync();   // 근무표 앱 제목줄의 [알림 설정](로그인한 직원만)
   if (typeof alarmLoad==='function') alarmLoad(true);   // 알림함 종(js/alarms.js) — 로그인·로그아웃 때
+  if (typeof ctrAccess==='function') ctrAccess();   // 파견·프리랜서 메뉴(js/contract-staff.js) — 볼 수 있는 사람인지 서버에 물음
 }
 // ===== 상단 통합 메뉴 (컨텍스트 메뉴) =====
 function toggleHdrMenu(e){

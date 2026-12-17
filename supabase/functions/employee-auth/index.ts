@@ -1,4 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2';
+import {VER,OTHER,bad,masterLogin,masterCheck,masterRegister,masterSetPass} from '../_shared/master.mjs';
 const sb=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const cors={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization,apikey,content-type,x-client-info,prefer','Access-Control-Allow-Methods':'POST,OPTIONS'};
 const reply=(x:unknown,status=200)=>new Response(JSON.stringify(x),{status,headers:{...cors,'Content-Type':'application/json','Cache-Control':'no-store'}});
@@ -13,23 +14,29 @@ async function account(id:string){
 // 로그인 유지(12-02): 전엔 로그인 30일 뒤 무조건 끝나 쓰던 휴대폰도 매달 튕겼음(사용자) → 90일, 앱을 쓰면('session' 확인) 남은 기간이 60일 아래일 때 다시 90일로(한 달에 한 번꼴만 씀)
 const SESSION_DAYS=90,RENEW_BELOW_DAYS=60;
 async function issue(a:any,person:any){const token=crypto.randomUUID()+crypto.randomUUID();const {error}=await sb.from('nd_employee_sessions').insert({token_hash:await hash(token),staff_id:a.staff_id,version:a.version,expires_at:new Date(Date.now()+SESSION_DAYS*86400000).toISOString()});if(error)throw error;return {user:{staffId:person.id,name:person.name,authToken:token},mustChange:a.must_change}}
+// 관리자·마스터 로그인 표. 마스터의 credential 은 _shared/master.mjs 가 만든 값(비밀번호 + 정해진 컴퓨터)
+async function issueAdmin(mode:'admin'|'master',credential:string){
+ const token=(mode==='master'?'admin.m.':'admin.')+crypto.randomUUID()+crypto.randomUUID();   // 'admin.m.' = 앱(js/master-pc.js)이 요청마다 이 컴퓨터의 서명을 붙임
+ const {error}=await sb.from('nd_admin_sessions').insert({token_hash:await hash(token),mode,credential_hash:credential,expires_at:new Date(Date.now()+12*3600000).toISOString()});if(error)throw error;
+ return {user:{staffId:'@'+mode,name:mode==='master'?'마스터':'관리자',adminRole:mode,authToken:token},mustChange:false};
+}
 Deno.serve(async req=>{
  if(req.method==='OPTIONS')return new Response('ok',{headers:cors});
  if(req.method!=='POST')return reply({error:'지원하지 않는 요청입니다.'},405);
  try{
   const b=await req.json();
+  if(b.action==='ver')return reply({ver:VER});   // 새 판이 배포됐는지 확인용
   // 전송량 줄이기(11-08): 앱을 켤 때마다 불려서 근무표 전체(약 640KB)를 읽었음 → 쓰는 것(직원 명단·관리자 비번)만
-  const {data:row,error}=await sb.from('nd_data').select('staff:payload->staff,adminPass:payload->adminPass,masterPass:payload->masterPass').eq('id','main').single();if(error)throw error;
+  const {data:row,error}=await sb.from('nd_data').select('staff:payload->staff,adminPass:payload->adminPass').eq('id','main').single();if(error)throw error;
   const p:any=row;
   if(!p||!Array.isArray(p.staff))throw Error('직원 명단을 읽지 못했습니다. 잠시 후 다시 시도해 주세요.');
   const people=(p.staff||[]).filter((s:any)=>s.active!==false);
   if(b.action==='adminLogin'){
-   const mode=b.mode==='master'?'master':'admin',expected=mode==='master'?(p.masterPass||p.adminPass):p.adminPass;
-   if(!b.password||btoa(String(b.password))!==expected)return reply({error:'비밀번호가 일치하지 않습니다.'},401);
-   const token='admin.'+crypto.randomUUID()+crypto.randomUUID();
-   const {error}=await sb.from('nd_admin_sessions').insert({token_hash:await hash(token),mode,credential_hash:await hash(expected),expires_at:new Date(Date.now()+12*3600000).toISOString()});if(error)throw error;
-   return reply({user:{staffId:'@'+mode,name:mode==='master'?'마스터':'관리자',adminRole:mode,authToken:token},mustChange:false});
+   if(b.mode==='master')return reply(await issueAdmin('master',await masterLogin(sb,b)));   // 정해진 컴퓨터 → 비밀번호 차례로 확인(12-17)
+   if(!b.password||btoa(String(b.password))!==p.adminPass)return reply({error:'비밀번호가 일치하지 않습니다.'},401);
+   return reply(await issueAdmin('admin',await hash(p.adminPass)));
   }
+  if(b.action==='masterRegister')return reply(await issueAdmin('master',await masterRegister(sb,b,p.adminPass)));
   if(b.action==='login'){
    const matches=people.filter((s:any)=>s.name===String(b.name||'').trim());
    if(matches.length!==1||!/^\d{6}$/.test(String(b.pin||'')))return reply({error:'이름과 숫자 6자리 비밀번호를 확인해 주세요.'},401);
@@ -38,11 +45,12 @@ Deno.serve(async req=>{
    return reply(await issue(a,person));
   }
   const tokenHash=await hash(String(b.token||''));
-  let master=false,admin=false;
+  let master=false,admin=false,masterPc='';
   if(String(b.token||'').startsWith('admin.')){
    const {data:session}=await sb.from('nd_admin_sessions').select('*').eq('token_hash',tokenHash).maybeSingle();
-   if(!session||session.expires_at<new Date().toISOString()||session.credential_hash!==await hash(session.mode==='master'?(p.masterPass||p.adminPass):p.adminPass))return reply({error:'관리자 계정으로 다시 로그인해 주세요.'},401);
+   if(!session||session.expires_at<new Date().toISOString()||(session.mode!=='master'&&session.credential_hash!==await hash(p.adminPass)))return reply({error:'관리자 계정으로 다시 로그인해 주세요.'},401);
    if(b.action==='logout'){await sb.from('nd_admin_sessions').delete().eq('token_hash',tokenHash);return reply({ok:true})}
+   if(session.mode==='master')masterPc=await masterCheck(sb,b,session);   // 로그인 확인·계정 조회까지 요청마다 이 컴퓨터인지 봄
    if(b.action==='session')return reply({user:{staffId:'@'+session.mode,name:session.mode==='master'?'마스터':'관리자',adminRole:session.mode},mustChange:false});
    master=session.mode==='master';admin=true;
   }else{
@@ -68,9 +76,14 @@ Deno.serve(async req=>{
    return reply(out);
   }
   if(a.must_change)return reply({error:'비밀번호를 먼저 변경해 주세요.'},403);
-  const pass=btoa(String(b.adminPassword||''));
-  master=b.mode==='master'&&!!b.adminPassword&&pass===(p.masterPass||p.adminPass);admin=master||(b.mode==='admin'&&!!b.adminPassword&&pass===p.adminPass);
+  if(b.mode==='master')return reply({error:OTHER,code:'device'},403);   // 마스터는 adminLogin 으로 받은 로그인 표로만
+  admin=b.mode==='admin'&&!!b.adminPassword&&btoa(String(b.adminPassword))===p.adminPass;
   if(!admin)return reply({error:'관리자 또는 마스터 확인이 필요합니다.'},403);
+  }
+  if(b.action==='masterPass'){
+   if(!master)throw bad(403,OTHER,'device');
+   const credential=await masterSetPass(sb,b,masterPc,p.adminPass);await sb.from('nd_admin_sessions').delete().eq('mode','master');
+   return reply(await issueAdmin('master',credential));
   }
   if(b.action==='accounts'){
    const {data:accounts,error}=await sb.from('nd_employee_accounts').select('staff_id,pin,must_change');if(error)throw error;
@@ -80,10 +93,14 @@ Deno.serve(async req=>{
   }
   if(b.action==='reset'){
    if(!people.some((s:any)=>s.id===b.staffId))throw Error('직원을 찾을 수 없습니다.');
+   if(!master){   // 파견·프리랜서 명단을 보는 사람의 비밀번호를 관리자가 초기화하면 그 사람으로 들어가 명단을 볼 수 있음 → 마스터만(12-17)
+    const {data:v,error}=await sb.from('nd_contract_viewers').select('staff_id').eq('staff_id',b.staffId).maybeSingle();if(error)throw error;
+    if(v)return reply({error:'이 계정의 비밀번호는 마스터만 초기화할 수 있습니다.'},403);
+   }
    const target=await account(b.staffId);
    const {error}=await sb.rpc('nd_employee_pin_change',{p_staff:target.staff_id,p_version:target.version,p_pin:'000000',p_reset:true});if(error)throw error;
    return reply({ok:true});
   }
   throw Error('지원하지 않는 요청입니다.');
- }catch(e){return reply({error:e.message||'처리하지 못했습니다. 잠시 후 다시 시도해 주세요.'},400)}
+ }catch(e:any){return reply({error:e.message||'처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',...(e.code&&e.status?{code:e.code,...e.more}:{})},e.status||400)}
 });

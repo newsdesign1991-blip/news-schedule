@@ -47,11 +47,9 @@
 .login-box { width:100%; max-width:none; margin:0; border-radius:20px; padding:26px 24px; border:1px solid transparent !important; position:relative; overflow:hidden; box-shadow:0 1px 2px rgba(20,24,40,.04), 0 12px 28px -16px rgba(20,24,40,.17); }
 .login-box.lb-admin { background:linear-gradient(#eef2ff,#eef2ff) padding-box, linear-gradient(135deg, #ffffff, rgba(255,255,255,.5) 58%, rgba(15,23,42,.13) 100%) border-box; }
 .login-box.lb-test { background:linear-gradient(#f7f9fc,#f7f9fc) padding-box, linear-gradient(135deg, #ffffff, rgba(255,255,255,.5) 58%, rgba(15,23,42,.13) 100%) border-box; }
-.login-box.lb-master { background:linear-gradient(#fdf7e8,#fdf7e8) padding-box, linear-gradient(135deg, #ffffff, rgba(255,255,255,.5) 58%, rgba(15,23,42,.13) 100%) border-box; }
 .login-box h2 { display:flex; align-items:center; gap:8px; }
 .login-box .btn-primary.lb-btn-admin { background:linear-gradient(135deg,#6366f1,#8b5cf6); }
 .login-box .btn-primary.lb-btn-test { background:linear-gradient(135deg,#64748b,var(--muted)); }
-.login-box .btn-primary.lb-btn-master { background:linear-gradient(135deg,#d9a441,#e8c06a); }
 
 /* 알림 설정: 성격별 묶음(근무=파랑 / 팀 소식=노랑) — 배경색으로 구분 */
 .ns-group { margin-bottom: 14px; }
