@@ -1,6 +1,6 @@
 /* [모듈] js/schedule-finder.js — 공통 근무일 찾기·개인 일정 보기·내 근무 | dashboard.html 메인 스크립트에서 분리됨. 로드 순서 = dashboard.html의 <script> 순서(바꾸지 말 것) */
-// 데스크 표기(엑셀과 같게): 평일 틀 VW데·8데스·5데스, 주말 틀(토·일·설·추석)은 VW·CG 모두 데스크. [긴 이름, 짧은 캡슐]
-function _DL(ds){ return (!ds||isWeekdayForm(ds)) ? {vw:['VW 데스크','VW데'],c8:['CG 8데스크','8데스'],c5:['CG 5데스크','5데스']} : {vw:['VW 데스크','데스크'],c8:['CG 데스크','데스크'],c5:['CG 데스크','데스크']}; }
+// 데스크 표기(엑셀과 같게): 평일 틀 VW데·8데A·8데B(새 기간부터 — 지난 기간은 8데스·5데스, core.js deskName), 주말 틀(토·일·설·추석)은 VW·CG 모두 데스크. [긴 이름, 짧은 캡슐]
+function _DL(ds){ const a=deskName('a',ds), b=deskName('b',ds); return (!ds||isWeekdayForm(ds)) ? {vw:['VW 데스크','VW데'],c8:['CG '+(a==='8데스'?'8데스크':a),a],c5:['CG '+(b==='5데스'?'5데스크':b),b]} : {vw:['VW 데스크','데스크'],c8:['CG 데스크','데스크'],c5:['CG 데스크','데스크']}; }
 // 한 사람의 특정 날짜 근무 역할 목록(bg/color/border 포함). 본인근무 카드·근무표 열 팝업 공용.
 function _getPersonRoles(entry, sid, ds) {   // ds 있으면 조근 부서 기본 '조근'은 평일 틀인 날만
   if (!entry) return [];
@@ -47,7 +47,7 @@ function _dinnerIsRegular(s, ds) {
   const imp = !custom && typeof _importCellDisplay === 'function' ? _importCellDisplay(e, id, data.newLeaves?.[ds] || []) : null;
   const cp = typeof _dutyCombo !== 'function' ? null : custom ? (_comboOk(cc.parts) ? cc.parts : _dutyCombo(custom)) : imp?.text ? _dutyCombo(imp.text) : null;
   if (cp) return cp[0] === '8jin';
-  if (custom) return ['정근','8진','8진2','VW','CG','VW대','CG대','VW대체','CG대체','데스크','VW데스크','8데스','5데스','8데스크','5데스크'].includes(custom.replace(/\s/g,''));
+  if (custom) return ['정근','8진','8진2','VW','CG','VW대','CG대','VW대체','CG대체','데스크','VW데스크','8데스','5데스','8데스크','5데스크','8데A','8데B'].includes(custom.replace(/\s/g,''));
   const regularRoles = [e.vw?.desk,e.cg?.desk,e.cg?.desk8,e.cg?.desk5,e.weekend8jin,e.weekday8jin,e.weekend8jin2,e.weekday8jin2,...ndNote8jin(e).j1,...ndNote8jin(e).j2];   // 비고 '이름 8진'(11-17)
   if (regularRoles.includes(id)) return true;
   // Work location and added duties do not change the regular shift hours.
@@ -292,9 +292,9 @@ function renderMySchedule() {
   function shortRoles(roles){
     if(!roles||!roles.length) return [];
     const hasVwDesk=roles.some(r=>r.label==='VW 데스크');
-    const hasCgDesk=roles.some(r=>/^CG (8|5)?데스크$/.test(r.label));
+    const hasCgDesk=roles.some(r=>/^CG (데스크|8데[AB]|[58]데스크)$/.test(r.label));
     // 칸 폭(62px)에 한 줄로 들어가게 근무표·엑셀과 같은 짧은 표기('토요 조근'·'조근 대체'는 표처럼 '조근')
-    const RE={'VW 데스크':'데스크','CG 8데스크':'8데스','CG 5데스크':'5데스','VW 근무':'VW','CG 근무':'CG','XR 근무':'XR','주말 8진':'8진','평일 8진':'8진','토요 조근':'조근','조근 대체':'조근','SPORTS':'SP'};
+    const RE={'VW 데스크':'데스크','CG 8데A':'8데A','CG 8데B':'8데B','CG 8데스크':'8데스','CG 5데스크':'5데스','VW 근무':'VW','CG 근무':'CG','XR 근무':'XR','주말 8진':'8진','평일 8진':'8진','토요 조근':'조근','조근 대체':'조근','SPORTS':'SP'};
     const out=[];
     roles.forEach(r=>{
       if(r.label==='VW 근무'&&hasVwDesk) return;

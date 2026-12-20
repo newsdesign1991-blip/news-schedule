@@ -343,9 +343,9 @@ function _calRolesShort(entry, sid, ds){   // ds 있으면 조근 부서 기본 
   const _wd=!ds||isWeekdayForm(ds);   // 엑셀처럼 주말 틀은 데스크
   if(entry.vw?.desk===sid) add(_wd?'VW데':'데스크',C.vw);
   else if((entry.vw?.workers||[]).includes(sid)&&_o!=='vw') add('VW',C.vw);
-  // CG: 8데스 > 5데스 > 오전데 > 근무 (가장 구체적 1개)
-  if(entry.cg?.desk8===sid||entry.cg?.desk===sid) add(_wd?'8데스':'데스크',C.cg);
-  else if(entry.cg?.desk5===sid) add(_wd?'5데스':'데스크',C.cg);
+  // CG: 8데A > 8데B > 오전데 > 근무 (가장 구체적 1개)
+  if(entry.cg?.desk8===sid||entry.cg?.desk===sid) add(_wd?deskName('a',ds):'데스크',C.cg);
+  else if(entry.cg?.desk5===sid) add(_wd?deskName('b',ds):'데스크',C.cg);
   else if(entry.morningDesk===sid) add('오전데',C.y);
   else if((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') add('CG',C.cg);
   // 독립 역할

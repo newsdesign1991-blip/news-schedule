@@ -174,7 +174,7 @@ document.body.insertAdjacentHTML('beforeend', `
       </div>
     </details>
     <details class="sm-fold sm-s-dsched-fold">
-      <summary><span class="form-label">부서 이동 예약 <span style="font-weight:500;color:var(--muted);font-size:11px;">(그 날짜부터 부서 변경 · 과거 달은 원래 부서 유지)</span></span><em class="sm-fold-sum" data-sum="dsched"></em></summary>
+      <summary><span class="form-label">부서·데스크 예약 <span style="font-weight:500;color:var(--muted);font-size:11px;">(그 날짜부터 바뀜 · 근무표 작성소도 그 달부터 바뀐 채로 · 지난 달은 그대로)</span></span><em class="sm-fold-sum" data-sum="dsched"></em></summary>
       <div class="sm-fold-body sm-s-dsched" style="background:rgba(49,130,246,.06);border:1px solid rgba(49,130,246,.14);border-radius:12px;padding:14px 15px;">
         <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <input type="date" class="form-input" id="modal-deptsched-date" style="width:150px;">
@@ -183,6 +183,7 @@ document.body.insertAdjacentHTML('beforeend', `
             <option value="VW">VW</option><option value="CG">CG</option><option value="조근">조근</option>
             <option value="XR">XR</option><option value="PROJECT">PROJECT</option><option value="SPORTS">SPORTS</option>
           </select>
+          <select class="form-select" id="modal-deptsched-desk" style="width:auto;"><option value="">데스크 그대로</option><option value="0">데스크 없음</option><option value="1">데스크 1번 (주데스크)</option><option value="2">데스크 2번 (대체1)</option><option value="3">데스크 3번 (대체2)</option><option value="4">데스크 4번 (대체3)</option><option value="5">데스크 5번 (대체4)</option></select>
           <button class="btn btn-sm" style="background:var(--accent);color:#fff;border:none;" onclick="_deptSchedAdd()">추가</button>
         </div>
         <div id="modal-deptsched-list"></div>

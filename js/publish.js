@@ -32,6 +32,11 @@ function publishSchedule() {
   const rangeLabel = data.draft.rangeStart && data.draft.rangeEnd
     ? ` (${data.draft.rangeStart} ~ ${data.draft.rangeEnd})`
     : '';
+  // 데스크 새 이름(8데A·8데B, core.js deskName)은 처음 배포하는 새 기간부터 — 그 시작일로 고정(12-21). 지난 기간을 다시 배포하면(끝이 배포한 기간 안) 안 바뀜
+  if (data.draft.rangeStart && data.draft.rangeEnd && !(data.settings && data.settings.deskNameFrom) && data.draft.rangeStart > '2026-12-21' && data.draft.rangeEnd >= deskNameFrom()) {
+    if (!data.settings) data.settings = {};
+    data.settings.deskNameFrom = data.draft.rangeStart;
+  }
   data.deployLog.unshift({ at: label, range: rangeLabel, ts: now.toISOString() });
   // 근무표 탭은 배포한 기간 단위로만 봄(js/table-view.js tablePeriods) — 배포 기록은 지울 수 있고 1년 지나면 빠지니 기간은 따로 남김
   if (data.draft.rangeStart && data.draft.rangeEnd) {

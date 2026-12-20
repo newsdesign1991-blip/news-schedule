@@ -144,6 +144,9 @@ function generateDraftSchedule(phase) {
 // 평일 틀 날(월~금, 설·추석 같은 주말 편성 공휴일 빼고)마다: 1순위 데스크(deskPriority 1 — VW=VW데, CG=8데스) + 그 밖의 VW·CG·XR·PROJECT·SPORTS 전원 정근.
 // 조근조는 그날 줄만 있으면 표에 '조근'이 자동으로 뜸. 토·일·주말 편성 공휴일은 빈 날. 신휴가·계약 밖·파견·손으로 쓴 칸인 사람은 안 넣음.
 // 기간 안 다른 배정(당직·8진 등)은 지우고 다시 시작 — 손으로 쓴 칸·휴가 이름표·비고만 남김(되돌리기 가능)
+// 생성기 안의 데스크 순위는 모두 이것으로(12-20 데스크 예약 — core.js deskOn). 부서(getStaff(…, startVal))처럼 만드는 기간 첫날 기준
+let _genDeskDay=null;
+const _genDesk=p=>p?deskOn(p,_genDeskDay):undefined;
 function fillBasicWeekdays() {
   if (!isAdmin) return;
   saveWsSettings();
@@ -166,7 +169,7 @@ function fillBasicWeekdays() {
       const ok=p=>!off.has(p.id)&&isContractActive(p,ds)&&!isDispatched(p,ds)&&!cc[p.id]&&p.id!==pv.danjik2;
       const put=(dept,arr)=>getStaff(dept,ds).filter(ok).forEach(p=>arr.push(p.id));
       put('VW',e.vw.workers); put('CG',e.cg.workers); put('XR',e.xr); put('PROJECT',e.project); put('SPORTS',e.sports);
-      const desk1=dept=>getStaff(dept,ds).find(p=>p.deskPriority===1&&ok(p));
+      const desk1=dept=>getStaff(dept,ds).find(p=>deskOn(p,ds)===1&&ok(p));
       e.vw.desk=desk1('VW')?.id||null; e.cg.desk8=desk1('CG')?.id||null;
       days++;
     } else if((pv.sports||[]).length) e.sports=[...pv.sports];   // 주말 SPORTS 손배정은 그대로(자동생성과 같게)
@@ -191,6 +194,7 @@ function generateSchedule() {
   });
 }
 function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opts) {
+  _genDeskDay=startVal;   // 데스크 순위 = 만드는 기간 첫날 기준(예약 반영, 부서 vwPool·cgPool 과 같은 날)
   opts = opts || {};
   const startDate=new Date(startVal+'T00:00:00');
   const endDate=new Date(endVal+'T00:00:00');
@@ -392,7 +396,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
       &&(!lastDanjikDate[p.id]||(new Date(day+'T00:00:00').getTime()-new Date(lastDanjikDate[p.id]+'T00:00:00').getTime())/86400000>=MIN_DANJIK_GAP)
       &&!(new Date(day+'T00:00:00').getDay()===6&&satDanjikDone.has(p.id))
       &&!(_weOrHol(day)&&lastWkndDj[p.id]&&getWeekKey(lastWkndDj[p.id])>=addDays(wkD,-7));   // 지난주 주말 당직자는 이번 주말 당직 안 함
-    const key=p=>(byWC?getWC(p.id,wkD)*2000:0)+(lastDanjikDate[p.id]===addDays(day,-7)?3000:0)+(genDanjikCount[p.id]||0)*1000+(wkndDanjik[p.id]||0)*600+(prevMonthDanjik[p.id]||0)*80+(p.deskPriority?40:0)+(danjikCount[p.id]||0);
+    const key=p=>(byWC?getWC(p.id,wkD)*2000:0)+(lastDanjikDate[p.id]===addDays(day,-7)?3000:0)+(genDanjikCount[p.id]||0)*1000+(wkndDanjik[p.id]||0)*600+(prevMonthDanjik[p.id]||0)*80+(_genDesk(p)?40:0)+(danjikCount[p.id]||0);
     return shuffleSort([...vwPool,...cgPool].filter(ok),key)[0]?.id||null;
   }
   // 주말 CG 데스크 배정 횟수 (2순위/3순위 공정 배분)
@@ -426,7 +430,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
   // 데스크 순위 선택: 1번 우선, 휴가/비번이면 2→3→4→5번 순서대로
   function findDeskByPriority(pool, dateStr, blockedIds) {
     for (const pri of [1,2,3,4,5]) {
-      const cand=pool.find(p=>p.deskPriority===pri&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id));
+      const cand=pool.find(p=>_genDesk(p)===pri&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id));
       if (cand) return cand;
     }
     return null;
@@ -552,11 +556,11 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     if(!weekendDeskPlan[wk]){
       // 1순위(평일 데스크 담당)는 주말 데스크를 덜 맡게 1.5배로 셈 — 예전엔 동률이면 1순위가 먼저라 김원일이 주말 데스크 60%(사람 40%)
       const _wdk=(p,top)=>(weekendDeskCount[p.id]||0)*(top?1.5:1)+(top?0.5:0);
-      const vwCand=vwPool.filter(p=>p.deskPriority>=1&&p.deskPriority<=5)
-        .sort((a,b)=>(_wdk(a,a.deskPriority===1)-_wdk(b,b.deskPriority===1))||((a.deskPriority||9)-(b.deskPriority||9)));
+      const vwCand=vwPool.filter(p=>_genDesk(p)>=1&&_genDesk(p)<=5)
+        .sort((a,b)=>(_wdk(a,_genDesk(a)===1)-_wdk(b,_genDesk(b)===1))||((_genDesk(a)||9)-(_genDesk(b)||9)));
       // CG 주말 데스크: 2~5순위 + 오전데 1순위(정회윤 — 사람 근무표 주말 데스크 13번). 예전엔 2·3순위 3명이 매주 데스크만 서서 주말 당직을 못 섬
-      const cgCand=cgPool.filter(p=>(p.deskPriority>=2&&p.deskPriority<=5)||p.morningDeskPriority===1)
-        .sort((a,b)=>(_wdk(a,a.morningDeskPriority===1)-_wdk(b,b.morningDeskPriority===1))||((a.deskPriority||9)-(b.deskPriority||9)));
+      const cgCand=cgPool.filter(p=>(_genDesk(p)>=2&&_genDesk(p)<=5)||p.morningDeskPriority===1)
+        .sort((a,b)=>(_wdk(a,a.morningDeskPriority===1)-_wdk(b,b.morningDeskPriority===1))||((_genDesk(a)||9)-(_genDesk(b)||9)));
       // XR 전원 로테이션: 주말 근무 적은 순으로 이번 주 담당(절반, 최소1) 예약 — 평일 1일 쉬고 주말 투입
       // 지난 일요일에 일한 XR(일근 포함)을 이번 주 주말 담당으로 먼저 — 일요 근무 다음 주는 '연속 6일 금지'로 금요일을 쉬게 되는데,
       // 그 주 주말 근무가 없으면 주 4일로 끝났음(일요일 → 다음 주 월~목 → 금 쉼 → 주말 근무로 5일)
@@ -612,7 +616,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
           // 앞 단계에서 정한 당직의 그날·퇴근·비번인 사람, 일요일 조라면 토요일에 이미 역할이 있는 사람은 뺌(정해 놓고 못 쓰던 자리)
           const _dj=new Set([0,1,2].map(k=>_sn(addDays(day,-k)).danjik).filter(Boolean));
           const _satU=day===_sunD?_genDayUnits(_sn(_satD),null):new Set();
-          const ok=p=>!_hold.has(p.id)&&!extra.has(p.id)&&!pre.includes(p.id)&&!c[p.id]&&!_dj.has(p.id)&&!_satU.has(p.id)&&!isOnLeave(p.id,day)&&isContractActive(p,day)&&!isDispatched(p,day)&&!isProbation(p,day)&&p.active!==false&&!p.morningDeskPriority&&p.deskPriority!==1;
+          const ok=p=>!_hold.has(p.id)&&!extra.has(p.id)&&!pre.includes(p.id)&&!c[p.id]&&!_dj.has(p.id)&&!_satU.has(p.id)&&!isOnLeave(p.id,day)&&isContractActive(p,day)&&!isDispatched(p,day)&&!isProbation(p,day)&&p.active!==false&&!p.morningDeskPriority&&_genDesk(p)!==1;
           return [...pre, ...shuffleSort(pool.filter(ok),p=>(holidayWorkCount[p.id]||0)*100+(workDays[p.id]||0)).slice(0,n-pre.length).map(p=>p.id)];   // 주말 근무 적은 사람부터
         };
         const _tg=(d,k,def)=>((s.specialDays||{})[d]||{})[k] ?? def;
@@ -643,7 +647,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
         _P.resvIds=new Set(ids);   // 평일에 쉬게 할 주말 예약자(범위 밖 주말 역할은 빼고)
         _P.restOn={};
         // 평일 데스크 1·2순위 짝(VW데, CG 8데스): 한쪽이 쉬는 날 다른 쪽도 쉬면 3순위로 내려감 → 짝이 휴가·손입력·쉬는 날인 평일은 피함
-        const _dpPair=id=>{ const p=staffById(id); if(!p||!(p.deskPriority>=1&&p.deskPriority<=2)) return null; const pl=vwPool.includes(p)?vwPool:(cgPool.includes(p)?cgPool:null); return pl?pl.find(x=>x.deskPriority===(p.deskPriority===1?2:1)):null; };
+        const _dpPair=id=>{ const p=staffById(id); if(!p||!(_genDesk(p)>=1&&_genDesk(p)<=2)) return null; const pl=vwPool.includes(p)?vwPool:(cgPool.includes(p)?cgPool:null); return pl?pl.find(x=>_genDesk(x)===(_genDesk(p)===1?2:1)):null; };
         const _pairBad=(id,d)=>{ const q=_dpPair(id); return !!q&&(isOnLeave(q.id,d)||!!_prevSnap[d]?.customCells?.[q.id]||!!_P.restOn[q.id]?.has(d)); };
         for(const id of ids){
           const need=(id===_P.dj?2:1)-[0,1,2,3,4].map(i=>addDays(wk,i)).filter(d=>offOn(id,d)).length;
@@ -699,12 +703,12 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     if (isHoliday && !isWeekend && ilgeunPool.length) {
       holIlgeun = _prevSnap[dateStr]?.ilgeun || null;
       if (!holIlgeun) {
-        const _c = ilgeunPool.filter(p=>p.id!==weekendDeskPlan[wk]?.ilgeun&&_okAvail(p)&&!_rsv(p.id)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!_preU.has(p.id)&&!_meets(p.id,'ilgeun',dateStr)&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1)&&!isProbation(p,dateStr)&&p.deskPriority!==1&&p.morningDeskPriority!==1);
-        holIlgeun = shuffleSort(_c, p=>(specialMonth[p.id]||0)*1000+(ilgeunCount[p.id]||0)+(p.deskPriority?500:0))[0]?.id || null;
+        const _c = ilgeunPool.filter(p=>p.id!==weekendDeskPlan[wk]?.ilgeun&&_okAvail(p)&&!_rsv(p.id)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!_preU.has(p.id)&&!_meets(p.id,'ilgeun',dateStr)&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1)&&!isProbation(p,dateStr)&&_genDesk(p)!==1&&p.morningDeskPriority!==1);
+        holIlgeun = shuffleSort(_c, p=>(specialMonth[p.id]||0)*1000+(ilgeunCount[p.id]||0)+(_genDesk(p)?500:0))[0]?.id || null;
         if (!holIlgeun && opts.phase!=='danjik') {   // 모두 손입력 명단(엑셀 전원 정근·평일 기본 채우기)이면 명단의 그냥 근무자 1명을 명단에서 빼고 일근으로 — 한 번만 셈, 일근 빈칸 금지(11-29). 당직 단계는 앞 판 그대로 써서 안 함(빼면 사람이 없어짐)
           const _wl=new Set([...(_ps.vw?.workers||[]),...(_ps.cg?.workers||[])]), _rl=_genDayUnits(Object.assign({},_ps,{vw:{..._ps.vw,workers:[]},cg:{..._ps.cg,workers:[]}}),null,false);   // 데스크·역할·손입력 칸 사람은 빼고
           const _c2=ilgeunPool.filter(p=>_wl.has(p.id)&&!_rl.has(p.id)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!_meets(p.id,'ilgeun',dateStr)&&!isProbation(p,dateStr));
-          holIlgeun = shuffleSort(_c2, p=>(specialMonth[p.id]||0)*1000+(ilgeunCount[p.id]||0)+(p.deskPriority===1||p.morningDeskPriority===1?5000:0)+(p.deskPriority?500:0)+(p.id===weekendDeskPlan[wk]?.ilgeun?300:0)+(p.can3D?100:0))[0]?.id || null;
+          holIlgeun = shuffleSort(_c2, p=>(specialMonth[p.id]||0)*1000+(ilgeunCount[p.id]||0)+(_genDesk(p)===1||p.morningDeskPriority===1?5000:0)+(_genDesk(p)?500:0)+(p.id===weekendDeskPlan[wk]?.ilgeun?300:0)+(p.can3D?100:0))[0]?.id || null;
           if (holIlgeun) ['vw','cg'].forEach(g=>{ if(_ps[g]?.workers) _ps[g].workers=_ps[g].workers.filter(x=>x!==holIlgeun); });   // manualVw/CgWorkers 가 이 명단을 읽음
         }
         holIlgeunNew = !!holIlgeun;
@@ -780,14 +784,14 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
       const _byWeek=!_gapWeek.length;
       // 데스크를 비우게 하는 당직은 뒤로: 데스크 순위자가 당직을 서면 그날(당직)·다음날(퇴근) 그 그룹 데스크 칸을 채울 순위자가 모자라는지
       const _deskNeedOn=(g,d)=>g==='VW'?1:(isWeekdayForm(d)?2:(((s.specialDays||{})[d]||{}).deskPair?2:1));
-      const _deskAvailOn=(g,d,excl)=>(g==='CG'?cgPool:vwPool).filter(q=>q.deskPriority>=((g==='CG'&&!isWeekdayForm(d))?2:1)&&q.deskPriority<=5&&!excl.includes(q.id)&&_okAvail(q)&&!isOnLeave(q.id,d)&&!(_weOrHol(d)&&isProbation(q,d))).map(q=>q.id);
+      const _deskAvailOn=(g,d,excl)=>(g==='CG'?cgPool:vwPool).filter(q=>_genDesk(q)>=((g==='CG'&&!isWeekdayForm(d))?2:1)&&_genDesk(q)<=5&&!excl.includes(q.id)&&_okAvail(q)&&!isOnLeave(q.id,d)&&!(_weOrHol(d)&&isProbation(q,d))).map(q=>q.id);
       const _xCells=Object.keys((_prevSnap[_dx]||{}).customCells||{});
       const _dToday={CG:_deskAvailOn('CG',dateStr,blockedIds), VW:_deskAvailOn('VW',dateStr,blockedIds)};
       const _dTom={CG:_deskAvailOn('CG',_dx,[danjikExitId,..._xCells].filter(Boolean)), VW:_deskAvailOn('VW',_dx,[danjikExitId,..._xCells].filter(Boolean))};
       // 1·2순위 짝: 한쪽이 그날·다음날 휴가·손입력·예약 휴식·퇴근·비번이면 다른 쪽이 데스크를 맡아야 함(3순위로 내려가지 않게)
       const _pairOff=(q,d)=>!q||isOnLeave(q.id,d)||!!(_prevSnap[d]?.customCells?.[q.id])||!!_wPlan.restOn?.[q.id]?.has(d)||(d===dateStr&&(q.id===danjikExitId||q.id===danjikOffId))||(d===_dx&&q.id===danjikExitId);
-      const _breaksDesk=p=>{ if(!p.deskPriority) return false; const g=cgPool.includes(p)?'CG':(vwPool.includes(p)?'VW':null); if(!g) return false;
-        if(p.deskPriority<=2){ const q=(g==='CG'?cgPool:vwPool).find(x=>x.deskPriority===(p.deskPriority===1?2:1)&&_okAvail(x)); if((isWeekdayForm(dateStr)&&_pairOff(q,dateStr))||(isWeekdayForm(_dx)&&_pairOff(q,_dx))) return true; }
+      const _breaksDesk=p=>{ if(!_genDesk(p)) return false; const g=cgPool.includes(p)?'CG':(vwPool.includes(p)?'VW':null); if(!g) return false;
+        if(_genDesk(p)<=2){ const q=(g==='CG'?cgPool:vwPool).find(x=>_genDesk(x)===(_genDesk(p)===1?2:1)&&_okAvail(x)); if((isWeekdayForm(dateStr)&&_pairOff(q,dateStr))||(isWeekdayForm(_dx)&&_pairOff(q,_dx))) return true; }
         return (_dToday[g].includes(p.id)&&_dToday[g].length-1<_deskNeedOn(g,dateStr))||(_dTom[g].includes(p.id)&&_dTom[g].length-1<_deskNeedOn(g,_dx)); };
       const _isWkndRes=p=>dow>=1&&dow<=5&&(_wPlan.dj===p.id||_wPlan.dj2===p.id||(dow<=4&&_wPlan.djFri===p.id));   // 주말 당직 예약자는 평일 당직을 데스크를 비우게 할 때만 대신 맡음
       // 이 당직을 서면 그 주가 5일(휴가는 그만큼 뺌)에 못 미치는 날 수 — 사람 근무표 당직 주는 92%가 5일(낮근무 3일+당직+퇴근)
@@ -801,7 +805,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
       const _pe1=targetSchedule[_prevDay1]||data.schedule[_prevDay1]||{};
       const _wkRep=p=>(dow===0||dow===6)&&lastWkndDj[p.id]&&getWeekKey(lastWkndDj[p.id])>=addDays(wk,-7);
       const danjikEligible = shuffleSort(_gapWeek.length ? _gapWeek : (withGap.length ? withGap : basePoolFull),
-        p=>(_manL.has(p.id)?1e7:0)+(_byWeek?getWC(p.id,wk)*100000:0)+(_breaksDesk(p)?50000:0)+(_isWkndRes(p)?20000:0)+(_wkRep(p)?3000:0)+(lastDanjikDate[p.id]===addDays(dateStr,-7)?3000:0)+(_byWeek?0:_under(p)*700)+(genDanjikCount[p.id]||0)*1000+((dow===0||dow===6)?(wkndDanjik[p.id]||0)*600:0)+(prevMonthDanjik[p.id]||0)*80+(p.deskPriority?40:0)+(p.id===_pe1.ilgeun?400:0)-(p.id===_pe1.weekday8jin?300:0)+(danjikCount[p.id]||0));   // 손 VW·CG 명단 사람(_manL)은 맨 뒤(11-29 r4)
+        p=>(_manL.has(p.id)?1e7:0)+(_byWeek?getWC(p.id,wk)*100000:0)+(_breaksDesk(p)?50000:0)+(_isWkndRes(p)?20000:0)+(_wkRep(p)?3000:0)+(lastDanjikDate[p.id]===addDays(dateStr,-7)?3000:0)+(_byWeek?0:_under(p)*700)+(genDanjikCount[p.id]||0)*1000+((dow===0||dow===6)?(wkndDanjik[p.id]||0)*600:0)+(prevMonthDanjik[p.id]||0)*80+(_genDesk(p)?40:0)+(p.id===_pe1.ilgeun?400:0)-(p.id===_pe1.weekday8jin?300:0)+(danjikCount[p.id]||0));   // 손 VW·CG 명단 사람(_manL)은 맨 뒤(11-29 r4)
       // 이번 주 토·일 당직 예약자가 그날 설 수 있으면(주 5일 안) 그 사람
       const _planDj = dow===6 ? _wPlan.dj : (dow===0 ? _wPlan.dj2 : (dow===5 ? _wPlan.djFri : null));
       const _pp = _planDj ? basePoolFull.find(p=>p.id===_planDj&&_weekOk(p)&&!(_breaksDesk(p)&&danjikEligible.some(q=>!_breaksDesk(q)))&&!(_under(p)>0&&danjikEligible.some(q=>!_under(q)&&!_breaksDesk(q)))&&!(_manL.has(p.id)&&danjikEligible.some(q=>!_manL.has(q.id)))) : null;   // 예약자도 데스크를 비우게 하면(다른 후보가 있을 때) 안 씀, 손 명단에 들었어도(11-29 r4)
@@ -842,7 +846,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
           //  다른 부서 명단에 든 사람(CG 명단의 VW 사람 = CG대 등)은 맨 나중 — 일근은 자기 부서 쪽으로 세서 옮기면 셈 부서가 바뀌어 일요 VW 5/4 처럼 넘쳤음
           const _xd=p=>(String(deptOn(p,dateStr)||'').toUpperCase()==='VW')!==(_ps.vw?.workers||[]).includes(p.id);
           const _c2=ilgeunPool.filter(p=>_wl.has(p.id)&&!_rl.has(p.id)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!_blkX.includes(p.id)&&!_meets(p.id,'ilgeun',dateStr)&&!isProbation(p,dateStr));
-          sunIl=(_c2.find(p=>p.id===_pl&&!_wb.has(p.id)&&!_xd(p)&&!(specialMonth[p.id]>0))||shuffleSort(_c2,p=>(_xd(p)?300000:0)+(_wb.has(p.id)?100000:0)+(specialMonth[p.id]||0)*1000+(ilgeunCount[p.id]||0)+(p.deskPriority===1||p.morningDeskPriority===1?5000:0)+(p.deskPriority?500:0)+(p.can3D?100:0))[0])?.id||null;
+          sunIl=(_c2.find(p=>p.id===_pl&&!_wb.has(p.id)&&!_xd(p)&&!(specialMonth[p.id]>0))||shuffleSort(_c2,p=>(_xd(p)?300000:0)+(_wb.has(p.id)?100000:0)+(specialMonth[p.id]||0)*1000+(ilgeunCount[p.id]||0)+(_genDesk(p)===1||p.morningDeskPriority===1?5000:0)+(_genDesk(p)?500:0)+(p.can3D?100:0))[0])?.id||null;
           if (sunIl) ['vw','cg'].forEach(g=>{ if(_ps[g]?.workers) _ps[g].workers=_ps[g].workers.filter(x=>x!==sunIl); });   // manualVw/CgWorkers 가 이 명단을 읽음(아래) — 명단엔 안 남김(두 번 셈 막기)
           if (!sunIl) {   // (11-29 r4) 그래도 없으면(토요일 손 명단에 일근 가능자가 다 듦 등) 토요일에도 일한 사람 — '주말 하루만'(부드러운 규칙)보다 일근 빈칸 금지가 먼저, 주 7일은 안 됨(_cap)
             const _c3=ilgeunPool.filter(p=>_wb.has(p.id)&&!_preU.has(p.id)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!_blkX.includes(p.id)&&!_meets(p.id,'ilgeun',dateStr)&&!isProbation(p,dateStr)&&_cap(p.id));
@@ -938,13 +942,13 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     // VW 부족 시 canVW 교차 지원 인원 보충
     if (vwPicked.length < vwTarget) {
       const crossVW = data.staff
-        .filter(p=>p.canVW&&p.dept!=='VW'&&_okAvail(p)&&!_rsv(p.id)&&!p.deskPriority&&!p.morningDeskPriority&&!isOnLeave(p.id,dateStr)&&!vwPicked.includes(p.id)&&!_preCG.has(p.id)&&!_xrHoldV.has(p.id)&&!blockedIds.includes(p.id)&&!(isHoliOrWE&&isProbation(p,dateStr))&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1))   // 손 xr 명단 사람 말고(11-29 r5, 틈 있는 날만 _xrHoldV)
+        .filter(p=>p.canVW&&p.dept!=='VW'&&_okAvail(p)&&!_rsv(p.id)&&!_genDesk(p)&&!p.morningDeskPriority&&!isOnLeave(p.id,dateStr)&&!vwPicked.includes(p.id)&&!_preCG.has(p.id)&&!_xrHoldV.has(p.id)&&!blockedIds.includes(p.id)&&!(isHoliOrWE&&isProbation(p,dateStr))&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1))   // 손 xr 명단 사람 말고(11-29 r5, 틈 있는 날만 _xrHoldV)
         .sort((a,b)=>(workDays[a.id]||0)-(workDays[b.id]||0));
       for (const p of crossVW) { if(vwPicked.length>=vwTarget) break; if(isHoliOrWE&&_meets(p.id,'work',dateStr))continue; vwPicked.push(p.id); if(isHoliOrWE)_addIv(p.id,'work',dateStr); }
     }
     // CG pool (주말은 오전데 전담·데스크1 제외)
     const cgPoolFiltered = tmplWE
-      ? cgPool.filter(p=>!p.morningDeskPriority && p.deskPriority!==1)
+      ? cgPool.filter(p=>!p.morningDeskPriority && _genDesk(p)!==1)
       : cgPool;
     const sCG=_crewFirst(sortPool(cgPoolFiltered,dateStr,wk,[...blockedIds,...vwPicked,..._xrHold],isHoliOrWE,tmplWE));   // VW로 이미 들어간 사람은 CG에서 다시 안 뽑음, 손 xr 명단 사람도(11-29 r5)
     // 오전데 배정 (평일만) — CG 데스크보다 먼저 정함: 오전데 사람은 5데스·8데스에서 빠짐(사람 근무표 0/105일 겹침). cgPicked 초기화 전에 확정하여 workers에 포함 보장
@@ -961,19 +965,19 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     let cgDesk8=null, cgDesk5=null;
     if (!tmplWE) {
       // 평일 틀: 1순위→8데스, 2순위→5데스(8뉴스 2번 데스크) (WC<5 보장)
-      const _dOk=p=>p.deskPriority>=1&&p.deskPriority<=5&&p.id!==morningDeskAssign&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id), _byPri=(x,y)=>x.deskPriority-y.deskPriority;   // 손 xr 명단 사람 말고(11-29 r5)
+      const _dOk=p=>_genDesk(p)>=1&&_genDesk(p)<=5&&p.id!==morningDeskAssign&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id), _byPri=(x,y)=>_genDesk(x)-_genDesk(y);   // 손 xr 명단 사람 말고(11-29 r5)
       const deskCands=cgPool.filter(p=>_dOk(p)&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1)&&!reservedForWeekend(p.id,wk)).sort(_byPri);
       // fallback: WC·연속 무시
       const deskCandsFull=cgPool.filter(p=>_dOk(p)&&_cap(p.id)).sort(_byPri);   // 주 7일은 안 됨
       cgDesk8=(deskCands[0]||deskCandsFull[0])||null;
       cgDesk5=deskCands.find(p=>p!==cgDesk8)||deskCandsFull.find(p=>p!==cgDesk8)||null;   // 8데스와 같은 사람 안 됨
-      if(cgDesk8&&cgDesk5&&(cgDesk5.deskPriority||9)<(cgDesk8.deskPriority||9)){ const _t=cgDesk8; cgDesk8=cgDesk5; cgDesk5=_t; }   // 순위 높은 사람이 8데스(예비 풀에서 온 2순위가 5데스로 가던 역전)
+      if(cgDesk8&&cgDesk5&&(_genDesk(cgDesk5)||9)<(_genDesk(cgDesk8)||9)){ const _t=cgDesk8; cgDesk8=cgDesk5; cgDesk5=_t; }   // 순위 높은 사람이 8데스(예비 풀에서 온 2순위가 5데스로 가던 역전)
     } else {
       // 주말: 2/3순위 WC<5 우선, 없으면 전체 풀
-      let wkDeskCands=cgPool.filter(p=>((p.deskPriority>=2&&p.deskPriority<=5)||p.morningDeskPriority===1)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1)&&!isProbation(p,dateStr));   // 손 xr 명단 사람 말고(11-29 r5, 아래 둘도)
-      if(!wkDeskCands.length) wkDeskCands=cgPool.filter(p=>((p.deskPriority>=2&&p.deskPriority<=5)||p.morningDeskPriority===1)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&!isProbation(p,dateStr)&&_cap(p.id));   // (11-29 r5)
+      let wkDeskCands=cgPool.filter(p=>((_genDesk(p)>=2&&_genDesk(p)<=5)||p.morningDeskPriority===1)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1)&&!isProbation(p,dateStr));   // 손 xr 명단 사람 말고(11-29 r5, 아래 둘도)
+      if(!wkDeskCands.length) wkDeskCands=cgPool.filter(p=>((_genDesk(p)>=2&&_genDesk(p)<=5)||p.morningDeskPriority===1)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&!isProbation(p,dateStr)&&_cap(p.id));   // (11-29 r5)
       // 토요일: 그래도 없으면 일요 데스크 보류자(cg2)도 토요 데스크로는 허용
-      if(!wkDeskCands.length && dow===6) wkDeskCands=cgPool.filter(p=>((p.deskPriority>=2&&p.deskPriority<=5)||p.morningDeskPriority===1)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!_blkDesk.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&!isProbation(p,dateStr)&&_cap(p.id));   // (11-29 r5)
+      if(!wkDeskCands.length && dow===6) wkDeskCands=cgPool.filter(p=>((_genDesk(p)>=2&&_genDesk(p)<=5)||p.morningDeskPriority===1)&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!_blkDesk.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&!isProbation(p,dateStr)&&_cap(p.id));   // (11-29 r5)
       if(wkDeskCands.length){
         const plan=weekendDeskPlan[wk]||{};
         cgDesk8=wkDeskCands.find(p=>p.id===plan.cg)||wkDeskCands.find(p=>p.id===plan.cg2)||shuffleSort(wkDeskCands,p=>(weekendDeskCount[p.id]||0))[0];
@@ -1027,7 +1031,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
     if (manualCgDesk8) cgDesk8 = { id: manualCgDesk8 };
     if (manualCgDesk5) cgDesk5 = { id: manualCgDesk5 };
     if (cgDesk8 && cgDesk5 && cgDesk8.id===cgDesk5.id) {   // 손으로 정한 데스크와 자동 데스크가 같은 사람 → 자동 쪽을 다른 순위자로
-      const _x=cgDesk8.id, _alt=(tmplWE?[2,3,4,5]:[1,2,3,4,5]).map(pri=>cgPool.find(p=>p.deskPriority===pri&&p.id!==_x&&p.id!==morningDeskAssign&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&_cap(p.id)&&!(isHoliOrWE&&isProbation(p,dateStr)))).filter(Boolean);   // 손 xr 명단 사람 말고(11-29 r5)
+      const _x=cgDesk8.id, _alt=(tmplWE?[2,3,4,5]:[1,2,3,4,5]).map(pri=>cgPool.find(p=>_genDesk(p)===pri&&p.id!==_x&&p.id!==morningDeskAssign&&_okAvail(p)&&!isOnLeave(p.id,dateStr)&&!blockedIds.includes(p.id)&&!vwPicked.includes(p.id)&&!_xrHold.has(p.id)&&_cap(p.id)&&!(isHoliOrWE&&isProbation(p,dateStr)))).filter(Boolean);   // 손 xr 명단 사람 말고(11-29 r5)
       const _a=_alt.find(p=>getWC(p.id,wk)<5&&!consecBlocked(p.id,_prevDay1))||_alt[0]||null;
       if (manualCgDesk5 && !manualCgDesk8) cgDesk8=_a; else cgDesk5=_a;
     }
@@ -1146,7 +1150,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
       let _tot=vwPicked.length+cgPicked.length-(morningDeskAssign&&cgPicked.includes(morningDeskAssign)?1:0)+xrPicked.length+(isHoliOrWE?projectPicked.length:0)+(_ilWd?1:0)+_cxL.filter(([id])=>!_inLists(id)).length-_uVW-_uCG;   // 명단 밖 평일 일근도(11-29), 명단 밖 복합 근무 사람도(xr·PJ 명단에 더해진 첫째 자리 XR·PJ 사람은 이미 셈, 11-29 r4), 명단에 남았는데 표가 안 세는 사람은 빼고(11-29 r4)
       // VW 목표(7명) 먼저 — 사람 근무표는 평일 VW 7명 고정(39/39주). 하루 상한을 넘으면 CG 일반 근무자 1명과 바꿈(3D 2명·데스크·8진·뉴오는 유지)
       if (vwPicked.length<vwTarget) {
-        const _vc=[...vwPool.filter(_ok),...data.staff.filter(p=>p.canVW&&deptOn(p,dateStr)!=='VW'&&!p.deskPriority&&!p.morningDeskPriority&&_ok(p))].map(p=>[p]).sort(_byTier);
+        const _vc=[...vwPool.filter(_ok),...data.staff.filter(p=>p.canVW&&deptOn(p,dateStr)!=='VW'&&!_genDesk(p)&&!p.morningDeskPriority&&_ok(p))].map(p=>[p]).sort(_byTier);
         for (const [p] of _vc) {
           if (vwPicked.length>=vwTarget) break;
           if (_inLists(p.id)) continue;
@@ -1378,7 +1382,7 @@ function _generateScheduleCore(startVal, endVal, targetSchedule, resultElId, opt
         let guard=0;
         while (need[L]>0 && guard++<12) {
           let best=null;
-          const pool=data.staff.filter(p=>p.active!==false&&(L==='cg' ? (deptOn(p,d)==='CG'&&!p.morningDeskPriority&&p.deskPriority!==1) || (p.canCG&&deptOn(p,d)!=='CG') : deptOn(p,d)==='VW' || (p.canVW&&deptOn(p,d)!=='VW'&&!p.deskPriority&&!p.morningDeskPriority)));
+          const pool=data.staff.filter(p=>p.active!==false&&(L==='cg' ? (deptOn(p,d)==='CG'&&!p.morningDeskPriority&&_genDesk(p)!==1) || (p.canCG&&deptOn(p,d)!=='CG') : deptOn(p,d)==='VW' || (p.canVW&&deptOn(p,d)!=='VW'&&!_genDesk(p)&&!p.morningDeskPriority)));
           for (const p of pool) {
             if (_busy(p.id,d)||_busy(p.id,other)&&_genDayUnits(_E(other),null).has(p.id)||isOnLeave(p.id,d)||!isContractActive(p,d)||isDispatched(p,d)||isProbation(p,d)) continue;
             if (_genDayUnits(_E(other),null).has(p.id)) continue;   // 토·일 하루만
@@ -1446,7 +1450,7 @@ function _validateScheduleRange(targetSchedule, genDateStrs, phase) {
       if(_vn<_vt) issues.push({date:ds,what:'VW '+_vn+'/'+_vt}); if(_cn<_ct) issues.push({date:ds,what:'CG '+_cn+'/'+_ct});
     }
     if(isWeekdayForm(ds)){   // 평일 틀: 8데스+5데스(8뉴스 2번 데스크), 공휴일이 아니면 오전데
-      if(!entry.cg?.desk5) issues.push({date:ds,what:'CG5데스'});
+      if(!entry.cg?.desk5) issues.push({date:ds,what:deskName('b',ds)});
       if(!isHoliday&&!entry.morningDesk) issues.push({date:ds,what:'오전데'});
     }
     // 토요 조근 누락 점검(canSatMorning 직원이 있을 때만) — 비면 재시도

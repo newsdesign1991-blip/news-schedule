@@ -491,7 +491,7 @@ async function analyzeScheduleImage() {
 규칙:
 - 각 날짜(date: "YYYY-MM-DD")별로 직원별 근무유형을 추출
 - 연도와 월은 이미지의 제목에서 추출 (예: "2026년 6월")
-- 근무유형 코드: 정근, 신휴가, Jr.휴가, 출장, Jr.캠프, AI 교육, 당직, VW대, 8데스크, 5데스크, 오전데스크, 조근, 8진, 뉴오, 일근, 데스크, CG
+- 근무유형 코드: 정근, 신휴가, Jr.휴가, 출장, Jr.캠프, AI 교육, 당직, VW대, 8데스크(=8데A), 5데스크(=8데B), 오전데스크, 조근, 8진, 뉴오(=오전), 일근, 데스크, CG
 - 이미지에서 셀 내용이 "정근"이면 workType을 "정근"으로, "신휴가"이면 "신휴가"로 등 그대로 사용
 - 빈 셀(근무 없음)은 포함하지 마세요
 - 등록된 직원 목록에 없는 이름은 unknownNames 배열에 추가
@@ -586,16 +586,18 @@ const WORK_TYPE_MAP = {
   'VW대': 'vw-sub', 'VW대체': 'vw-sub', 'VW대체자': 'vw-sub',
   'CG대': 'cg-sub', 'CG대체': 'cg-sub', 'CG대체자': 'cg-sub',
   '8데스크': 'desk8', '8데스': 'desk8', '5데스크': 'desk5', '5데스': 'desk5',
+  '8데A': 'desk8', '8데a': 'desk8', '8데B': 'desk5', '8데b': 'desk5',   // 12-20 새 이름(8데스 → 8데A, 5데스 → 8데B)
   '오전데스크': 'ojende', '오전데': 'ojende', '오데': 'ojende', '오데/반차': 'ojende',
   '조근': 'jogeun', '8진': '8jin', '8진1': '8jin', '8진2': '8jin2', '8진②': '8jin2',
   '뉴오': 'newsoh', '뉴.오': 'newsoh', '뉴오1': 'newsoh', '뉴.오1': 'newsoh',
   '뉴오2': 'newsoh2', '뉴.오2': 'newsoh2', '뉴오②': 'newsoh2',
+  '오전': 'newsoh', '오전1': 'newsoh', '오전2': 'newsoh2',   // 12-20 엑셀 새 이름(뉴.오 → 오전). 오전데·오데는 그대로 오전데스크
   '일근': 'ilgeun',
   'XR': 'work', '정': 'work',
   'N': 'nocount',   // 신입 적응 기간 등 — 칸에 N으로 보이고 총인원(엑셀 합계)에는 안 셈
   '경조': 'leave', '공가': 'leave',
   '교육': 'offsite', '면접관': 'offsite', '대의원': 'offsite', '주.캠': 'offsite', 'NDS': 'offsite',
-  '오전8데': 'ojende8', '오전8데스': 'ojende8',
+  '오전8데': 'ojende8', '오전8데스': 'ojende8', '오전8데A': 'ojende8', '오전8데a': 'ojende8',
   // 부서명 라벨 = "그 부서에서 근무". 같은 부서면 정근, 타부서 사람이면 대체로 자동 표시(cg.workers/vw.workers).
   'CG': 'cg-sub', 'VW': 'vw-sub', 'VW1': 'vw-sub', 'VW2': 'vw2', 'vw2': 'vw2', '정근2': 'vw2', 'CG2': 'cg2', 'cg2': 'cg2',
   '당직2': 'danjik2',   // 당직2 = 당직 배우는 사람(11-29 사용자, 12월 초판 당직1 + 당직2) — 빨간 당직 칸, 다음 날 퇴근, 인원 X

@@ -1,20 +1,23 @@
 /* [모듈] js/staff-modal.js — 직원 편집 모달·부서 이동 예약 | dashboard.html 메인 스크립트에서 분리됨. 로드 순서 = dashboard.html의 <script> 순서(바꾸지 말 것) */
-// ===== 부서 이동 예약(effective-dated) 편집 상태 =====
+// ===== 부서·데스크 예약(effective-dated) 편집 상태 — 항목 {start, dept, desk?}(desk 0 = 데스크 없음, 1~5 = 순위, 없으면 그대로 · 12-20) =====
 let _modalDeptSched = [];
 function _renderDeptSched(){
   const box=document.getElementById('modal-deptsched-list'); if(!box) return;
   const base=(document.getElementById('modal-staff-dept')||{}).value||'';
   _modalDeptSched.sort((a,b)=>a.start<b.start?-1:1);
   _smFoldSummary();
-  if(!_modalDeptSched.length){ box.innerHTML='<div style="font-size:12px;color:var(--muted);padding:2px;">예약 없음 — 항상 '+_pEsc(base)+' 부서.</div>'; return; }
-  box.innerHTML=_modalDeptSched.map((h,i)=>h.start==='0000-01-01' ? `<div class="avoid-row" style="margin-bottom:6px;"><span class="avoid-chip" title="이동 전 부서(지난 근무표용) — 지우지 않아요">처음부터 <b style="color:var(--muted);margin-left:3px;">${_pEsc(h.dept)}</b></span></div>` : `<div class="avoid-row" style="margin-bottom:6px;"><span class="avoid-chip">${_pEsc(h.start)} 부터 <b style="color:var(--accent);margin-left:3px;">${_pEsc(h.dept)}</b></span><button class="avoid-del" onclick="_deptSchedRemove(${i})" title="삭제">✕</button></div>`).join('');
+  if(!_modalDeptSched.length){ box.innerHTML='<div style="font-size:12px;color:var(--muted);padding:2px;">예약 없음 — 지금 부서('+_pEsc(base)+')·데스크 그대로.</div>'; return; }
+  const _dk=h=>h.desk==null?'':` <span style="color:var(--muted);margin:0 2px;">·</span> <b style="color:#527dc4;">${h.desk?'데스크 '+h.desk+'번':'데스크 없음'}</b>`;
+  box.innerHTML=_modalDeptSched.map((h,i)=>h.start==='0000-01-01' ? `<div class="avoid-row" style="margin-bottom:6px;"><span class="avoid-chip" title="이동 전 부서(지난 근무표용) — 지우지 않아요">처음부터 <b style="color:var(--muted);margin-left:3px;">${_pEsc(h.dept)}</b></span></div>` : `<div class="avoid-row" style="margin-bottom:6px;"><span class="avoid-chip">${_pEsc(h.start)} 부터 <b style="color:var(--accent);margin-left:3px;">${_pEsc(h.dept)}</b>${_dk(h)}</span><button class="avoid-del" onclick="_deptSchedRemove(${i})" title="삭제">✕</button></div>`).join('');
 }
 function _deptSchedAdd(){
   const d=(document.getElementById('modal-deptsched-date')||{}).value;
   const dp=(document.getElementById('modal-deptsched-dept')||{}).value;
-  if(!d){ toast('이동 시작일을 선택하세요','error'); return; }
+  const dk=(document.getElementById('modal-deptsched-desk')||{}).value;
+  if(!d){ toast('바뀌는 날짜를 고르세요','error'); return; }
   if(_modalDeptSched.some(h=>h.start===d)){ toast('같은 날짜 예약이 이미 있어요','error'); return; }
-  _modalDeptSched.push({start:d,dept:dp});
+  const h={start:d,dept:dp}; if(dk!=='') h.desk=+dk;
+  _modalDeptSched.push(h);
   document.getElementById('modal-deptsched-date').value='';
   _renderDeptSched();
 }
@@ -52,7 +55,8 @@ function openStaffModal(id) {
     _setModalTag(el, on);
   });
   _wlStaffModalRefresh(p.id);
-  _modalDeptSched = Array.isArray(p.deptSchedule) ? p.deptSchedule.map(h=>({start:h.start,dept:h.dept})) : [];
+  _modalDeptSched = Array.isArray(p.deptSchedule) ? p.deptSchedule.map(h=>Object.assign({start:h.start,dept:h.dept}, h.desk!=null?{desk:h.desk}:{})) : [];
+  { const _sd=document.getElementById('modal-deptsched-dept'), _sk=document.getElementById('modal-deptsched-desk'); if(_sd) _sd.value=p.dept==='팀장'?'VW':p.dept; if(_sk) _sk.value=''; }   // 데스크만 바꾸는 예약이 쉽게: 부서 칸은 지금 부서로
   _renderDeptSched();
   ov.querySelectorAll('details.sm-fold').forEach(d=>{ d.open=false; });   // 계약·파견·수습·부서 이동 예약은 접어서 열기(필요할 때만 펼침)
   const _ab=document.getElementById('modal-active-btn'); if(_ab) _ab.textContent = p.active===false ? '활성화' : '비활성화';
@@ -120,7 +124,7 @@ function saveStaffModal() {
   p.probationEnd   = ov.querySelector('#modal-probation-end').value||null;
   Object.assign(p, tags);
   if (p.dept === '팀장') _ndLeadClear(p);   // 팀장 = 근무표 밖(로그인만) — 근무 생성에 안 들어가게
-  const _ds=_modalDeptSched.filter(h=>h.start&&h.dept).sort((a,b)=>a.start<b.start?-1:1);
+  const _ds=_modalDeptSched.filter(h=>h.start&&h.dept).map(h=>{ const x={start:h.start,dept:h.dept}; if(h.desk!=null&&p.employmentType!=='freelancer'&&h.start!=='0000-01-01') x.desk=h.desk; return x; }).sort((a,b)=>a.start<b.start?-1:1);   // 직원B는 데스크 없음
   if(_ds.length) p.deptSchedule=_ds; else delete p.deptSchedule;
   const _moved = _deptMoveLists(p, _old), _to = String(deptOn(p, _todayStr())||'').toUpperCase();
   saveData(data); renderStaffTable(); closeStaffModal(); toast(_moved ? `저장됨 · 오늘부터 근무 ${_moved}일을 ${_to} 근무로 옮겼어요` : '저장됨','success');
@@ -289,6 +293,6 @@ function _wlStaffModalRefresh(id){
 function _smFoldSummary(){
   const v=id=>(document.getElementById(id)||{}).value||'', rng=(a,b)=>{ const x=v(a), y=v(b); return x||y ? (x||'…')+' ~ '+(y||'…') : '없음'; };
   const sum={ contract:rng('modal-contract-start','modal-contract-end'), dispatch:rng('modal-dispatch-start','modal-dispatch-end'), probation:rng('modal-probation-start','modal-probation-end'),
-    dsched:_modalDeptSched.some(h=>h.start!=='0000-01-01') ? _modalDeptSched.filter(h=>h.start!=='0000-01-01').map(h=>h.start.slice(2).replace(/-/g,'.')+' '+h.dept).join(', ') : '없음' };   // '처음부터'(이동 전 부서, 10-27)는 요약에서 뺌
+    dsched:_modalDeptSched.some(h=>h.start!=='0000-01-01') ? _modalDeptSched.filter(h=>h.start!=='0000-01-01').map(h=>h.start.slice(2).replace(/-/g,'.')+' '+h.dept+(h.desk==null?'':h.desk?'·데스크'+h.desk:'·데스크 없음')).join(', ') : '없음' };   // '처음부터'(이동 전 부서, 10-27)는 요약에서 뺌
   document.querySelectorAll('#staff-edit-modal .sm-fold-sum').forEach(el=>{ const t=sum[el.dataset.sum]||''; el.textContent=t; el.classList.toggle('empty', t==='없음'); });
 }

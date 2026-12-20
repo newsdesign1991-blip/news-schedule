@@ -482,7 +482,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
           <div><label class="form-label">최대 인원</label><input type="number" id="sp-cap" class="form-input" min="0" max="60" placeholder="기본"></div>
         </div>
         <!-- 작성소 날짜칸 팝업의 'CG 데스크 2명'과 같은 값(data.settings.specialDays[ds].deskPair) — 여기서도 보이고 저장돼야 수정 때 안 사라짐 -->
-        <label class="sp-pair"><input type="checkbox" id="sp-deskpair"><span>CG 데스크 2명 <small>(8데스+5데스 · 휴일/주말용)</small></span></label>
+        <label class="sp-pair"><input type="checkbox" id="sp-deskpair"><span>CG 데스크 2명 <small>(8데A+8데B · 휴일/주말용)</small></span></label>
         <label class="sp-pair sp-news"><span>공휴일 평일처럼/주말처럼 <small>(평일처럼 = 평일 큐시트: 평일 인원·데스크 3개·조근·8진 + 일근 — 휴가 신청 탭에서 고른 값과 같음)</small></span>
           <select id="sp-news" class="form-input"><option value="">자동 — 설·추석은 주말, 그 밖의 공휴일은 평일</option><option value="weekday">평일처럼 (평일 큐시트)</option><option value="weekend">주말처럼</option></select></label>
         <button class="btn btn-primary sp-save" onclick="saveSpecialDay();_spCalSync()">저장 / 수정</button>
@@ -637,8 +637,8 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
   </div>
   <div class="excel-legend">
     <span class="legend-item"><span class="legend-dot" style="background:var(--lg-vwdesk);"></span>VW데스크</span>
-    <span class="legend-item"><span class="legend-dot" style="background:var(--lg-cg8);"></span>CG 8데스</span>
-    <span class="legend-item"><span class="legend-dot" style="background:var(--lg-cg5);"></span>CG 5데스</span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--lg-cg8);"></span>CG <span data-desknm="a">8데A</span></span>
+    <span class="legend-item"><span class="legend-dot" style="background:var(--lg-cg5);"></span>CG <span data-desknm="b">8데B</span></span>
     <span class="legend-item"><span class="legend-dot" style="background:var(--lg-duty);"></span>당직</span>
     <span class="legend-item"><span class="legend-dot" style="background:var(--lg-exit);"></span>당직퇴근</span>
     <span class="legend-item"><span class="legend-dot" style="background:var(--lg-jogeun);"></span>조근</span>
@@ -744,7 +744,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
     <span style="font-size:11px;font-weight:800;color:var(--muted);white-space:nowrap;margin-right:2px;"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>기본 채우기</span>
     <button class="ws-tool-btn" style="background:var(--warn);" onclick="importLeaveToWorkshop()">① <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>신휴가</button>
     <span style="color:var(--muted);font-size:12px;">→</span>
-    <button class="ws-tool-btn" style="background:var(--vw);" onclick="fillBasicWeekdays()" title="평일(월~금)마다 1순위 데스크(VW데·8데스) + 나머지 전원 정근 + 조근조 조근. 토·일은 비움. 기간 안 다른 배정은 지우고 다시 시작(되돌리기 가능)">② <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>데스크·정근·조근 평일 채우기</button>
+    <button class="ws-tool-btn" style="background:var(--vw);" onclick="fillBasicWeekdays()" title="평일(월~금)마다 1순위 데스크(VW데·8데A) + 나머지 전원 정근 + 조근조 조근. 토·일은 비움. 기간 안 다른 배정은 지우고 다시 시작(되돌리기 가능)">② <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:4px;"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>데스크·정근·조근 평일 채우기</button>
     <span style="color:var(--muted);font-size:11px;white-space:nowrap;">→ 그다음 칸을 고쳐 완성</span>
   </div>
   <!-- 작성소 인원 설정 바 -->
@@ -812,8 +812,8 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
     <button class="ws-brush-btn" data-brush="select" onclick="setWsBrush('select')" aria-label="마우스 선택" title="마우스 선택 · Shift로 범위 선택, Ctrl+C / Ctrl+V" style="display:inline-flex;align-items:center;justify-content:center;width:34px;padding:4px;color:var(--text);background:var(--surface);border-color:var(--border)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="6"/><path d="M12 6v4"/></svg></button>
     <button class="ws-brush-btn" data-brush="work"     onclick="setWsBrush('work')"     style="border-color:#d1d5db;background:#fff;color:#475569;">정근</button>
     <button class="ws-brush-btn" data-brush="vw-desk"  onclick="setWsBrush('vw-desk')"  style="border-color:#c5cce8;background:#eef1f9;color:#5d6fb0;">VW데스크</button>
-    <button class="ws-brush-btn" data-brush="desk8"    onclick="setWsBrush('desk8')"    style="border-color:#a8d8e2;background:#e3f4f8;color:#4a9fbd;">8데스크</button>
-    <button class="ws-brush-btn" data-brush="desk5"    onclick="setWsBrush('desk5')"    style="border-color:#bcdde6;background:#eef8fb;color:#437d93;">5데스크</button>
+    <button class="ws-brush-btn" data-brush="desk8" data-desknm="a"    onclick="setWsBrush('desk8')"    style="border-color:#a8d8e2;background:#e3f4f8;color:#4a9fbd;">8데A</button>
+    <button class="ws-brush-btn" data-brush="desk5" data-desknm="b"    onclick="setWsBrush('desk5')"    style="border-color:#bcdde6;background:#eef8fb;color:#437d93;">8데B</button>
     <button class="ws-brush-btn" data-brush="danjik"   onclick="setWsBrush('danjik')"   style="border-color:#f4bab6;background:#fdf0ef;color:#d65a52;">당직</button>
     <button class="ws-brush-btn" data-brush="jogeun"   onclick="setWsBrush('jogeun')"   style="border-color:#8893dc;background:#eef0f9;color:#5d6fb0;">조근</button>
     <button class="ws-brush-btn" data-brush="ojende"   onclick="setWsBrush('ojende')"   style="border-color:#436bb5;background:#dfe9f8;color:#436bb5;">오전데</button>
@@ -1116,7 +1116,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
         <table class="guide-tbl">
           <thead><tr><th>근무</th><th>시간</th><th>순근무</th><th>비고</th></tr></thead>
           <tbody>
-            <tr><td>정근 · VW데스크 · 8데스 · 5데스 · 8진 · VW대체 · CG대체</td><td class="g-time">12:00 ~ 21:00</td><td class="g-hrs">8시간</td><td>일반</td></tr>
+            <tr><td>정근 · VW데스크 · 8데A(전 8데스) · 8데B(전 5데스) · 8진 · VW대체 · CG대체</td><td class="g-time">12:00 ~ 21:00</td><td class="g-hrs">8시간</td><td>일반</td></tr>
             <tr><td>오전데스크</td><td class="g-time">09:00 ~ 18:00</td><td class="g-hrs">8시간</td><td>평일</td></tr>
             <tr><td>뉴.오</td><td class="g-time">11:00 ~ 21:00</td><td class="g-hrs">9시간</td><td>평일</td></tr>
             <tr class="guide-special"><td>일근 <span class="guide-badge">특수</span></td><td class="g-time">10:00 ~ 21:00</td><td class="g-hrs">10시간</td><td>일요일</td></tr>
@@ -1228,7 +1228,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <div class="app-version-m" id="app-version-m"></div>
 </main>
 <!-- 빌드 버전(한 곳에서 사이드바+모바일 동시 표기): 배포 때마다 이 값만 갱신 -->
-<script>(function(){var v='v2026.12.17 16:52';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
+<script>(function(){var v='v2026.12.21 03:47';['snav-version','app-version-m'].forEach(function(id){var e=document.getElementById(id);if(e)e.textContent=v;});})();</script>
 
 <!-- 마스터 로그인: 페이지 맨 하단 투명 버튼(보이지 않음) -->
 
@@ -1485,29 +1485,29 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
   <div id="cell-pop-opts" style="display:flex;flex-direction:column;gap:4px;"></div>
 </div>
 
-<script src="js/core.js?v=21923384"></script>
+<script src="js/core.js?v=9d4d0422"></script>
 <script src="js/project-gantt.js?v=64b2c52b"></script>
 <script src="js/nav-admin.js?v=7be7e5b6"></script>
 <script src="js/home.js?v=a7ea9eb7"></script>
-<script src="js/table-view.js?v=d1b98bb8"></script>
-<script src="js/calendar.js?v=aeb8d953"></script>
-<script src="js/generation.js?v=732459bc"></script>
-<script src="js/workshop.js?v=3d6c4dd1"></script>
-<script src="js/excel-import.js?v=a4bb5d9c"></script>
+<script src="js/table-view.js?v=fa1e4673"></script>
+<script src="js/calendar.js?v=cde0d7c1"></script>
+<script src="js/generation.js?v=b649ded9"></script>
+<script src="js/workshop.js?v=72444f90"></script>
+<script src="js/excel-import.js?v=1df704d7"></script>
 <script src="js/events.js?v=291f1d5a"></script>
-<script src="js/publish.js?v=9a42b865"></script>
-<script src="js/leave-request.js?v=e2354ff3"></script>
+<script src="js/publish.js?v=227bdb3d"></script>
+<script src="js/leave-request.js?v=837b90fc"></script>
 <script src="js/staff.js?v=f01496d9"></script>
 <script src="js/admin.js?v=4795c4e7"></script>
-<script src="js/cell-edit.js?v=bd2aea1c"></script>
+<script src="js/cell-edit.js?v=ffb41e1a"></script>
 <script src="js/master-pc.js?v=6028a823"></script>
 <script src="js/login-ui.js?v=3c4b0316"></script>
 <script src="js/notice.js?v=126f20c7"></script>
 <script src="js/poll.js?v=792eee4e"></script>
-<script src="js/schedule-finder.js?v=eb2a597d"></script>
+<script src="js/schedule-finder.js?v=699ffe70"></script>
 <script src="js/sync-init.js?v=f7290209"></script>
-<script src="js/a2hs.js?v=f1e7d97a"></script>
-<script src="js/staff-modal.js?v=9d976a46"></script>
+<script src="js/a2hs.js?v=db32ff6b"></script>
+<script src="js/staff-modal.js?v=2459b1a3"></script>
 <script src="js/pull-refresh.js?v=a1b4c3d8"></script>
 <script src="js/nd-select.js?v=07611e9c"></script>
 <script src="js/nd-people.js?v=7bba13fe"></script>
@@ -1519,7 +1519,7 @@ html body #dinner-modal input[type=date] { width:100%; min-width:0; max-width:10
 <script src="js/holiday-work.js?v=c473d2ad"></script>
 <script src="js/onboard.js?v=7935ac58"></script>
 <script src="js/home-tiles.js?v=2b3e04db"></script>
-<script src="js/cg-assign.js?v=14f651b4"></script>
+<script src="js/cg-assign.js?v=10151492"></script>
 <script src="js/contract-staff.js?v=2f6f172a"></script>
 <script src="js/app-mode.js?v=9ec0b665"></script>
 <script src="js/look-chara.js?v=68bd9561"></script>

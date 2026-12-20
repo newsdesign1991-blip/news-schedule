@@ -71,7 +71,7 @@ const SPECIAL_DUTIES = [
   ...['Jr.휴가','경조','공가'].map(text=>({key:text,text,group:'휴가',kind:'leave'})),
   {key:'ojende8',text:'오전8데',group:'복합 근무',kind:'ojende8'},
   // 근무에 세는 복합 근무(11-28 사용자) — 엑셀 일정표의 노란 일근 칸 '일/데'(일근+데스크)·'일/CG'(VW 사람이 일근으로 CG 지원), 반대로 '일/VW'
-  {key:'il-desk',text:'일/데',group:'복합 근무',kind:'combo',parts:['ilgeun','desk'],bg:'var(--r-ilgeun-bg)',color:'var(--r-ilgeun-fg)',tip:'일근 + 데스크(VW 사람 = VW데스크, CG 사람 = 8데스크)'},
+  {key:'il-desk',text:'일/데',group:'복합 근무',kind:'combo',parts:['ilgeun','desk'],bg:'var(--r-ilgeun-bg)',color:'var(--r-ilgeun-fg)',tip:'일근 + 데스크(VW 사람 = VW데스크, CG 사람 = 8데A)'},
   {key:'il-cg',text:'일/CG',group:'복합 근무',kind:'combo',parts:['ilgeun','cg-sub'],bg:'var(--r-ilgeun-bg)',color:'var(--r-ilgeun-fg)',tip:'일근 + CG 지원(CG 인원으로 셈)'},
   {key:'il-vw',text:'일/VW',group:'복합 근무',kind:'combo',parts:['ilgeun','vw-sub'],bg:'var(--r-ilgeun-bg)',color:'var(--r-ilgeun-fg)',tip:'일근 + VW 지원(VW 인원으로 셈)'}
 ];
@@ -84,7 +84,7 @@ const COMBO_BASE = {
   newsoh:{label:'뉴.오',short:'뉴.오',bg:'var(--r-news-bg)',color:'var(--r-news-fg)'}
 };
 const COMBO_PLACE = { desk:{label:'데스크',short:'데'}, 'cg-sub':{label:'CG 지원',short:'CG'}, 'vw-sub':{label:'VW 지원',short:'VW'} };
-const _COMBO_TOK = {'일':'ilgeun','일근':'ilgeun','8진':'8jin','뉴오':'newsoh','뉴.오':'newsoh','데':'desk','데스':'desk','데스크':'desk','cg':'cg-sub','vw':'vw-sub',
+const _COMBO_TOK = {'일':'ilgeun','일근':'ilgeun','8진':'8jin','뉴오':'newsoh','뉴.오':'newsoh','오전':'newsoh','오전1':'newsoh','오전2':'newsoh','데':'desk','데스':'desk','데스크':'desk','cg':'cg-sub','vw':'vw-sub',
   '8진1':'8jin','8진2':'8jin','뉴오1':'newsoh','뉴오2':'newsoh','뉴.오1':'newsoh','뉴.오2':'newsoh','일근1':'ilgeun','일근2':'ilgeun',   // 숫자 붙은 역할 = 같은 역할(자리는 넣을 때 빈 곳, 11-29)
   'cg대':'cg-sub','cg대체':'cg-sub','vw대':'vw-sub','vw대체':'vw-sub'};   // 엑셀 낱말 CG대·VW대(11-29). 8데스·VW데 같은 데스크 낱말은 뜻이 갈려 안 넣음(사용자 결정)
 // 'A/B' 글자 → parts(앞뒤 순서 상관없음, 역할 하나 + 어디서 하나일 때만) | null — 가운뎃점(뉴·오)·전각 ／ 도 같게(11-29)
@@ -94,7 +94,7 @@ function _comboParse(t){
   return b&&pl?[b,pl]:null;
 }
 // '8진2/CG'·'뉴.오②/VW'·'일근2/데'처럼 역할에 2가 붙은 글자 = 두 번째 자리(11-29) → '2nd'(_dutyComboApply keep): 그날 자리가 차 있으면 안 덮고 8진2·뉴.오2(일근은 ilgeun2 + 명단)
-function _combo2nd(t){ return String(t||'').replace(/\s+/g,'').replace(/[·・．]/g,'.').split(/[\/／]/).some(x=>/^(8진|뉴\.?오|일근)[2②]$/.test(x))?'2nd':undefined; }
+function _combo2nd(t){ return String(t||'').replace(/\s+/g,'').replace(/[·・．]/g,'.').split(/[\/／]/).some(x=>/^(8진|뉴\.?오|오전|일근)[2②]$/.test(x))?'2nd':undefined; }
 function _comboOk(parts){ return Array.isArray(parts)&&parts.length===2&&!!COMBO_BASE[parts[0]]&&!!COMBO_PLACE[parts[1]]; }
 // 칸 글자 → 복합 근무 parts(목록에 있는 이름 먼저, 없으면 'A/B' 풀어 읽기) | null — 엑셀 가져오기·표 칸·통계 공통
 function _dutyCombo(t){

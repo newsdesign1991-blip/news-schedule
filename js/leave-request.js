@@ -480,13 +480,13 @@ function _lrCountList(ds){ return (data.leaveReq?.entries?.[ds]||[]).filter(id=>
 // 그날 부서에 남아 있어야 할 데스크 가능자 수(12-04 사용자): 평일 VW 2·CG 2, 주말 각 1. 공휴일은 평일 큐시트면 평일(근무 생성과 같은 isWeekdayForm —
 // settings.specialDays[날짜].news, 휴가 신청 기간을 고를 때 lrAskHolidays 로 날마다 정함). 그 밖 부서 1(예전처럼 0명 될 때만)
 function _lrDeskNeed(dept, ds){ if(dept!=='VW'&&dept!=='CG') return 1; return isWeekdayForm(ds)?2:1; }
-function _lrDeskSet(dept, ds){ return data.staff.filter(s=>s.active!==false && s.employmentType!=='freelancer' && s.deskPriority && String(deptOn(s,ds)||'')===dept); }
+function _lrDeskSet(dept, ds){ return data.staff.filter(s=>s.active!==false && s.employmentType!=='freelancer' && deskOn(s,ds) && String(deptOn(s,ds)||'')===dept); }
 function _lrConflicts(staffId, ds){
   const list=_lrCountList(ds).filter(id=>id!==staffId), out={ over:null, desk:null };
   if(_lrNoCount(staffId, ds)) return out;   // PROJECT·SPORTS 는 팝업 없음
   if(list.length>=LR_OVER) out.over=list.slice();
   const me=staffById(staffId);
-  if(me && me.deskPriority && me.employmentType!=='freelancer'){
+  if(me && deskOn(me,ds) && me.employmentType!=='freelancer'){
     const dept=String(deptOn(me,ds)||''), D=_lrDeskSet(dept, ds), offD=list.filter(id=>D.some(s=>s.id===id)), need=_lrDeskNeed(dept, ds), left=D.length-offD.length-1;
     if((need>1||D.length>1) && left<need) out.desk={ dept, ids:offD, left:Math.max(0,left), need };   // 알림은 먼저 신청한 데스크가 있을 때만(ids)
   }
@@ -497,7 +497,7 @@ function _lrFlags(ds){
   const list=_lrCountList(ds), f={};
   list.forEach((id,i)=>{ if(i>=LR_OVER) f[id]='over'; });
   const byDept={};
-  list.forEach(id=>{ const s=staffById(id); if(s&&s.deskPriority&&s.employmentType!=='freelancer'){ const d=String(deptOn(s,ds)||''); (byDept[d]=byDept[d]||[]).push(id); } });
+  list.forEach(id=>{ const s=staffById(id); if(s&&deskOn(s,ds)&&s.employmentType!=='freelancer'){ const d=String(deptOn(s,ds)||''); (byDept[d]=byDept[d]||[]).push(id); } });
   Object.entries(byDept).forEach(([d,ids])=>{ const n=_lrDeskSet(d, ds).length, need=_lrDeskNeed(d, ds); if(need>1||n>1) ids.forEach((id,i)=>{ if(n-(i+1)<need && !f[id]) f[id]='desk'; }); });   // 남는 데스크가 필요 수보다 적어지게 한 신청
   return f;
 }

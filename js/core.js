@@ -252,6 +252,30 @@ function deptOn(s, ds) {
   }
   return s.dept;
 }
+// 데스크 순위 예약(12-20 사용자: 다음 달부터 데스크가 바뀌면 직원 관리에서 미리 예약 → 작성소가 그 달부터 바뀐 채로).
+// deptSchedule 항목에 desk(0 = 데스크 안 함, 1~5 = 순위)를 같이 적음. 날짜가 된 예약은 _deptApplyDue 가 s.deskPriority(지금 순위)로 옮기고 desk 를 지움 → 손으로 고친 지금 순위를 안 덮음.
+function deskOn(s, ds) {
+  if (!s) return undefined;
+  const hist = s.deptSchedule;
+  if (ds && Array.isArray(hist) && hist.length) {
+    let best = null;
+    for (const h of hist) { if (h && h.start && h.desk != null && h.start <= ds && (!best || h.start > best.start)) best = h; }
+    if (best) return best.desk || null;
+  }
+  return s.deskPriority;
+}
+// 데스크 이름(12-21 사용자: 8데스 → 8데A, 5데스 → 8데B 도 다음 근무 기간부터) — 지난(배포한) 근무표는 옛 이름 그대로. 데이터 키(desk8·desk5)·색은 같음.
+//  바뀌는 날 = settings.deskNameFrom(새 기간을 처음 배포할 때 그 시작일로 고정 — publish.js), 그 전엔 배포한 기간 끝 다음 날(= 작성소 초안부터 새 이름)
+function deskNameFrom() {
+  const d = (typeof data !== 'undefined' && data) || {};
+  if (d.settings && d.settings.deskNameFrom) return d.settings.deskNameFrom;
+  let e = '';
+  (d.pubPeriods || []).forEach(p => { if (p && p.e && p.e > e) e = p.e; });
+  (d.deployLog || []).forEach(l => { const m = String(l && l.range || '').match(/~\s*(\d{4}-\d{2}-\d{2})/); if (m && m[1] > e) e = m[1]; });
+  return e ? addDays(e, 1) : '';
+}
+// k 'a' = desk8(8데A · 옛 8데스), 'b' = desk5(8데B · 옛 5데스). ds 없으면 새 이름
+function deskName(k, ds) { const nw = !ds || String(ds) >= deskNameFrom(); return k === 'b' ? (nw ? '8데B' : '5데스') : (nw ? '8데A' : '8데스'); }
 // 부서 이동 예약 날짜가 되면 지금 부서(s.dept)도 그 부서로(10-27 사용자 '그 날짜가 되면 이동돼 있어야') — 직원 관리·홈·CG배정 등 대부분이 s.dept(지금 부서)를 씀.
 // 지난 달 표·통계가 안 바뀌게 옮기기 전 부서는 deptSchedule 맨 앞 {start:'0000-01-01'(처음부터), dept:옛 부서}로 남김 → deptOn 은 어느 날이든 그대로 맞음.
 // 화면에 쓰는 data 만 고침(서버엔 관리자가 다음에 저장할 때 같이 감). 불러올 때(loadData·_migrateRemote)와 1분마다(sync-init — 앱을 켜 둔 채 날이 바뀔 때)
@@ -260,6 +284,8 @@ function _deptApplyDue(d) {
   let moved = 0;
   ((d && d.staff) || []).forEach(s => {
     const h = s && s.deptSchedule; if (!Array.isArray(h) || !h.length) return;
+    h.filter(x => x && x.desk != null && x.start && x.start <= t).sort((a, b) => a.start < b.start ? -1 : 1)
+      .forEach(x => { if ((s.deskPriority || null) !== (x.desk || null)) moved++; s.deskPriority = x.desk || null; delete x.desk; });   // 날짜가 된 데스크 예약 → 지금 순위
     const cur = deptOn(s, t); if (!cur || cur === s.dept) return;
     if (!h.some(x => x && x.start === '0000-01-01')) h.unshift({ start: '0000-01-01', dept: s.dept });
     s.dept = cur; moved++;
@@ -404,7 +430,7 @@ function isProbation(s, dateStr) {
 // 그날을 '평일 틀'로 짜는지 — 평일이면서 공휴일이 아니거나, 공휴일이라도 8뉴스가 평일과 같은 50분 편성인 날.
 // 공휴일 기본값: 설·추석(이름에 '설'·'추석')은 주말 편성, 그 밖의 평일 공휴일은 평일 편성(사람 근무표 3/2·5/5·5/25·7/17·8/17·10/5·10/9 모두 평일 틀).
 // 특정일 설정 news:'weekday'|'weekend'로 날마다 직접 정할 수 있음.
-// 평일 틀 = 평일 인원·데스크 3개(VW데·8데스·5데스=8뉴스 2번 데스크)·조근·평일 8진. 설·추석처럼 주말 편성인 공휴일은 주말 틀(조근조 쉼, 일근·주말 8진).
+// 평일 틀 = 평일 인원·데스크 3개(VW데·8데A·8데B=8뉴스 2번 데스크, 12-20 이름 8데스·5데스에서 바뀜)·조근·평일 8진. 설·추석처럼 주말 편성인 공휴일은 주말 틀(조근조 쉼, 일근·주말 8진).
 // 근무 생성(js/generation.js)·표 표시(js/table-view.js, js/workshop.js)·점검이 모두 이 기준을 씀
 function isWeekdayForm(dateStr) {
   const dow = new Date(dateStr+'T00:00:00').getDay();
@@ -620,7 +646,7 @@ function openDaySpecial(ds, ev) {
     </div>
     <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);margin-bottom:9px;cursor:pointer;">
       <input type="checkbox" id="dsp-deskpair" ${sp.deskPair?'checked':''} style="width:15px;height:15px;">
-      CG 데스크 2명 (8데스+5데스) <span style="color:var(--muted);">— 휴일/주말용</span>
+      CG 데스크 2명 (${deskName('a',ds)}+${deskName('b',ds)}) <span style="color:var(--muted);">— 휴일/주말용</span>
     </label>
     <label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--text);margin-bottom:9px;">
       <span style="flex:none;">공휴일</span>

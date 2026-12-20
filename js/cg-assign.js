@@ -415,7 +415,7 @@ function _cgaCanEdit() {
   const e = data.schedule && data.schedule[_cgaToday()]; if (!e) return false;
   return [e.cg && e.cg.desk8, e.cg && e.cg.desk, e.cg && e.cg.desk5, e.morningDesk].includes(me.id);
 }
-function _cgaNoEdit() { toast('오늘 데스크(8데스크·5데스크·오전데)만 바꿀 수 있어요.', 'error'); return true; }
+function _cgaNoEdit() { const t = new Date(), ds = toDateStr(t.getFullYear(), t.getMonth() + 1, t.getDate()); toast(`오늘 데스크(${deskName('a', ds)}·${deskName('b', ds)}·오전데)만 바꿀 수 있어요.`, 'error'); return true; }
 // 사람 넣고 빼기 = 공용(10-21 '다른 PC도 똑같이'): 화면 먼저 바꾸고(낙관적) nd_data 'cgman'.adj[날짜] = { add:[], del:[] } 에 낙관적 잠금으로 저장
 function _cgaAdjGet() { const a = _cgmData && _cgmData.adj && _cgmData.adj[_cgaToday()]; return { add: (a && a.add) || [], del: (a && a.del) || [] }; }
 async function _cgaAdjSet(fn) {
@@ -691,8 +691,8 @@ async function _cgaFetch(manual) {
 function _cgaRoleTag(name, ds) {
   const s = (data.staff || []).find(x => x.name === name); if (!s) return '근무표 밖';
   const e = (data.schedule && data.schedule[ds]) || {}, id = s.id;
-  if (e.cg && (e.cg.desk8 === id || e.cg.desk === id)) return '8데스';
-  if (e.cg && e.cg.desk5 === id) return '5데스';
+  if (e.cg && (e.cg.desk8 === id || e.cg.desk === id)) return deskName('a', ds);
+  if (e.cg && e.cg.desk5 === id) return deskName('b', ds);
   if (e.morningDesk === id) return '오전데';
   if (e.vw && e.vw.desk === id) return 'VW데';
   if (e.danjik === id) return '당직';

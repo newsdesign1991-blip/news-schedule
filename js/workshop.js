@@ -15,6 +15,7 @@ function renderWorkshop() {
     // draft에 저장된 범위가 있으면 사용
     if (data.draft.rangeStart) { wsRangeStart=data.draft.rangeStart; wsRangeEnd=data.draft.rangeEnd; }
   }
+  document.querySelectorAll('.ws-brush-btn[data-desknm]').forEach(el => { el.textContent = deskName(el.dataset.desknm, wsRangeStart); });   // 데스크 붓 이름 = 작성소 기간 이름(12-21)
   updateSettingsSummary();
   renderDeployLog();
   const wsEl=document.getElementById('ws-start');
@@ -255,7 +256,7 @@ function renderWorkshopTable() {
         if(entry&&!_wd){ const _ct=_sd.cg ?? (dow!==0?(_st.satCG||6):(_st.sunCG||7)); if(cgCnt<_ct) missing.push('CG '+cgCnt+'/'+_ct); }
       }
       if(isWeekdayForm(dateStr)){   // 평일 틀(8뉴스 평일 편성 공휴일 포함)
-        if(!entry?.cg?.desk5) missing.push('5데스');   // 8뉴스 2번 데스크
+        if(!entry?.cg?.desk5) missing.push(deskName('b',dateStr));   // 8뉴스 2번 데스크
         if(!isHoliday&&!entry?.morningDesk) missing.push('오전데');
         if(!entry?.danjik) missing.push('당직');
         if(!entry?.weekday8jin) missing.push('8진');
@@ -429,8 +430,8 @@ function renderWorkshopTable() {
           const isDesk5=dept==='cg'&&s.id===entry.cg?.desk5;
           if(s.id===ilgeunId){bg='var(--r-ilgeun-bg)';color='var(--r-ilgeun-fg)';fw='700';text='일근';}
           else if(dept==='cg'&&s.id===entry.morningDesk){bg='';color='#436bb5';fw='700';text='오전데';}
-          else if(isDesk8){bg='';color='#6366f1';fw='700';text=isWeekdayForm(dateStr)?'8데스':'데스크';}   // 엑셀처럼 주말(주말 틀)은 데스크
-          else if(isDesk5){bg='';color='#4a9fbd';fw='700';text=isWeekdayForm(dateStr)?'5데스':'데스크';}
+          else if(isDesk8){bg='';color='#6366f1';fw='700';text=isWeekdayForm(dateStr)?deskName('a',dateStr):'데스크';}   // 엑셀처럼 주말(주말 틀)은 데스크
+          else if(isDesk5){bg='';color='#4a9fbd';fw='700';text=isWeekdayForm(dateStr)?deskName('b',dateStr):'데스크';}
           else{color='var(--muted)';text='정근';}
         } else if(dept!=='VW'&&(entry.vw?.workers||[]).includes(s.id)){
           workCount[s.id]++;bg='var(--vw-bg)';color='var(--vw-light)';fw='700';text='VW';
@@ -527,7 +528,7 @@ function renderWorkshopTable() {
 let wsBrushType = null;
 const WS_BRUSH_LABELS = {
   'select':'마우스 선택','special:excluded-work':'정근 · 집계 제외','special:n':'N','special:vw2':'VW2','special:cg2':'CG2','rest':'휴무',
-  'work':'정근','vw-desk':'VW데스크','desk8':'8데스크','desk5':'5데스크',
+  'work':'정근','vw-desk':'VW데스크',get desk8(){ return deskName('a',wsRangeStart); },get desk5(){ return deskName('b',wsRangeStart); },   // 작성소 기간 이름(12-21)
   'danjik':'당직','jogeun':'조근','ojende':'오전데','8jin':'8진','8jin2':'8진2',
   'ilgeun':'일근','newsoh':'뉴.오','newsoh2':'뉴.오2','leave':'신휴가','off':'지우기'
 };
@@ -794,8 +795,9 @@ const WS_TYPE_MAP = {
   '뉴오':'newsoh','뉴.오':'newsoh','뉴스오픈':'newsoh',
   '뉴오2':'newsoh2','뉴.오2':'newsoh2',
   'vw데스크':'vw-desk','vw데':'vw-desk',
-  '8데스':'desk8','8데스크':'desk8','8데':'desk8',
-  '5데스':'desk5','5데스크':'desk5','5데':'desk5',
+  '8데스':'desk8','8데스크':'desk8','8데':'desk8','8데a':'desk8','8데A':'desk8',
+  '5데스':'desk5','5데스크':'desk5','5데':'desk5','8데b':'desk5','8데B':'desk5',   // 12-20 이름 8데A·8데B(예전 8데스·5데스도 그대로)
+  '오전':'newsoh','오전2':'newsoh2',   // 엑셀의 새 이름(뉴.오 → 오전, 12-20)
   '조근교육':'jogeun-edu','조근-교육':'jogeun-edu',
   'vw':'vw-sub','cg':'cg-sub',
   '신휴가':'leave','휴가':'leave','연차':'leave',
@@ -1824,7 +1826,7 @@ async function _wsMobPullIfAny(){
 
 // ===== 작성소 칸 오른쪽 클릭 메뉴(11-10 사용자: "오른쪽 클릭해서 입력할 수 있는 모든 옵션이 잘 정리돼서 나오면", "분류를 골라 색을 칠하고 이름은 키보드로") =====
 // 근무 / 인원 집계 제외(2 붙은 근무 등) / 출장·교육·기타 / 휴가 / 복합 / 이름 직접 입력(분류 → 이름) / 지우기. 마우스 선택으로 여러 칸을 골라 두고 그 안에서 누르면 고른 칸 전체에
-const WS_CTX_WORK=[['work','정근'],['vw-desk','VW데스크'],['desk8','8데스크'],['desk5','5데스크'],['danjik','당직'],['jogeun','조근'],['ojende','오전데'],['8jin','8진'],['8jin2','8진2'],['ilgeun','일근'],['newsoh','뉴.오'],['newsoh2','뉴.오2'],['vw-sub','VW대체'],['cg-sub','CG대체'],['jogeun-edu','조근교육'],['leave','신휴가'],['rest','휴무']];
+const WS_CTX_WORK=[['work','정근'],['vw-desk','VW데스크'],['desk8','8데A'],['desk5','8데B'],['danjik','당직'],['jogeun','조근'],['ojende','오전데'],['8jin','8진'],['8jin2','8진2'],['ilgeun','일근'],['newsoh','뉴.오'],['newsoh2','뉴.오2'],['vw-sub','VW대체'],['cg-sub','CG대체'],['jogeun-edu','조근교육'],['leave','신휴가'],['rest','휴무']];
 let _wsCtxTargets=[];
 function _wsCtxClose(){ document.getElementById('ws-ctx')?.remove(); document.removeEventListener('pointerdown',_wsCtxOff,true); document.removeEventListener('keydown',_wsCtxKey,true); window.removeEventListener('resize',_wsCtxClose); }
 function _wsCtxOff(e){ const m=document.getElementById('ws-ctx'); if(m&&!m.contains(e.target)) _wsCtxClose(); }
@@ -1870,7 +1872,7 @@ function _wsCtxOpen(td,ev){
   m.id='ws-ctx'; m.className='ws-ctx'; m.setAttribute('role','menu'); m.setAttribute('aria-label','칸에 넣기');
   m.innerHTML=`<div class="ws-ctx-head"><b>${head}</b><span>오른쪽 클릭 메뉴</span></div>
     <div class="ws-ctx-body">
-      ${sec('근무',WS_CTX_WORK.map(([k,l])=>chip(`data-type="${k}"`,l,brushStyle(k))).join(''))}
+      ${sec('근무',WS_CTX_WORK.map(([k,l])=>chip(`data-type="${k}"`,k==='desk8'||k==='desk5'?deskName(k==='desk8'?'a':'b',wsRangeStart):l,brushStyle(k))).join(''))}
       ${sec('당직',byGroup('당직'),'당직2 = 배우는 사람(다음 날 퇴근, 인원 X)')}
       ${sec('인원 집계 제외',byGroup('인원 집계 제외'),'칸에만 보이고 인원엔 안 셈')}
       ${sec('출장 · 교육 · 기타',byGroup('출장 · 교육 · 기타'),'인원에서 빠짐')}

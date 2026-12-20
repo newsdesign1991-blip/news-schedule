@@ -690,6 +690,7 @@ function renderTable() {
     tableRangeStart=toDateStr(y,m,1);
     tableRangeEnd=toDateStr(y,m,new Date(y,m,0).getDate());
   }
+  document.querySelectorAll('.excel-legend [data-desknm]').forEach(el => { el.textContent = deskName(el.dataset.desknm, tableRangeStart); });   // 범례도 그 기간 이름(12-21)
   { const lb=document.getElementById('tbl-period');
     if (lb) lb.innerHTML = _per ? `${_tblPeriodLabel(_per)}${_per.s<=todayStr&&todayStr<=_per.e?'<span class="tbl-now">지금</span>':''}` : '';
     const pv=document.getElementById('tbl-prev'), nx=document.getElementById('tbl-next');
@@ -991,8 +992,8 @@ function renderTable() {
           const isDesk5=dept==='cg'&&s.id===entry.cg?.desk5;
           if(s.id===ilgeunId){bg='var(--r-ilgeun-bg)';color='var(--r-ilgeun-fg)';fw='700';text='일근';}
           else if(dept==='cg'&&s.id===entry.morningDesk){bg='';color='#436bb5';fw='700';text='오전데';}
-          else if(isDesk8){bg='';color='#6366f1';fw='700';text=isWeekdayForm(dateStr)?'8데스':'데스크';}   // 엑셀처럼 주말(주말 틀)은 데스크
-          else if(isDesk5){bg='';color='#4a9fbd';fw='700';text=isWeekdayForm(dateStr)?'5데스':'데스크';}
+          else if(isDesk8){bg='';color='#6366f1';fw='700';text=isWeekdayForm(dateStr)?deskName('a',dateStr):'데스크';}   // 엑셀처럼 주말(주말 틀)은 데스크
+          else if(isDesk5){bg='';color='#4a9fbd';fw='700';text=isWeekdayForm(dateStr)?deskName('b',dateStr):'데스크';}
           else{color='var(--muted)';text='정근';}
         } else if(dept!=='VW'&&(entry.vw?.workers||[]).includes(s.id)){
           workCount[s.id]++;bg='var(--vw-bg)';color='var(--vw-light)';fw='700';text='VW';
