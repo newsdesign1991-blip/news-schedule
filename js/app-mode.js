@@ -351,10 +351,10 @@ function ndPreviewHTML(){
     +'<div class="nd-prev-b"><button type="button" onclick="ndPreviewAlert(\'card\')">일반 알림</button>'
     +'<button type="button" class="p8" onclick="ndPreviewAlert(\'8jin\')">8진 알림</button>'
     +'<button type="button" class="p8" onclick="ndPreviewAlert(\'desk8\')">데스크 8진 알림</button>'
-    +'<button type="button" class="pn" onclick="ndPreviewAlert(\'newsoh\')">오뉴스 진행 알림</button></div></div>';
+    +'<button type="button" class="pn" onclick="ndPreviewAlert(\'newsoh\')">'+newsOhShow(_todayStr())+' 진행 알림</button></div></div>';
 }
 function ndPreviewAlert(kind){
-  window.ndApp?.previewAlert?.({ kind, name:(typeof currentUser!=='undefined'&&currentUser&&!currentUser.adminRole&&currentUser.name)||'' });
+  window.ndApp?.previewAlert?.({ kind, show:newsOhShow(_todayStr()), name:(typeof currentUser!=='undefined'&&currentUser&&!currentUser.adminRole&&currentUser.name)||'' });
 }
 // 렌치 카드: 앱 버전 · 새 버전은 NDT 런처에서(11-04 — 앱은 스스로 새 판을 찾거나 받거나 깔지 않음, VW Source 0.1.5 와 같음) · [화면 새로고침](사이트 최신)
 //   예전(1.3.8 까지)의 [업데이트 확인]·5분마다 저절로 확인·새 판 팝업·손 안 댈 때 자동 설치는 없앰 — 옛 판 앱도 이 사이트를 띄우니 함께 멈춤
@@ -374,12 +374,12 @@ function _ndToolToggle(btn){
 }
 // 손 안 대는 때(사이트 새 판 저절로 새로고침 _ndSiteFresh 가 씀 — 예전엔 앱 자동 업데이트도 썼음):
 //  · 앱(화면)을 켜고 3분 안에 아직 아무것도 안 건드렸을 때 · 10분 넘게 손 안 댔을 때(트레이에 숨겨 둔 창 포함)
-//  · 미룸: 근무표 작성소 화면, 팝업·인쇄 창이 떠 있을 때, 진행 알림 시간대(16:00~17:00 오뉴스 · 19:00~20:30 8뉴스)
+//  · 미룸: 근무표 작성소 화면, 팝업·인쇄 창이 떠 있을 때, 진행 알림 시간대(16:00~17:00 오뉴스, 새 근무부터 13:30~14:15 2시뉴스 · 19:00~20:30 8뉴스)
 const _ND_BOOT=Date.now(); let _ndTouched=0;
 if(ND_APP) ['pointerdown','keydown','wheel','mousemove','touchstart'].forEach(t=>addEventListener(t,()=>{ _ndTouched=Date.now(); },{capture:true,passive:true}));
 function _ndAutoUpdOk(){
   const now=Date.now(), d=new Date(), h=d.getHours()+d.getMinutes()/60;
-  if((h>=16&&h<17)||(h>=19&&h<20.5)) return false;
+  if((h>=16&&h<17)||(h>=13.5&&h<14.25&&newsOhNew(_todayStr()))||(h>=19&&h<20.5)) return false;
   if(typeof currentView!=='undefined'&&currentView==='workshop') return false;
   const open=[...document.querySelectorAll('.modal-overlay, .nd-modal, [role="dialog"], #cga-pv')].some(e=>e.id!=='login-overlay'&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
   if(open) return false;
@@ -482,9 +482,9 @@ function ndAppPromo(force){
     <div class="wt-body">
       <p class="apx-lead">PC에서는 <b>근무표 앱</b>으로 쓰면 더 편해요. 화면·데이터는 지금 웹과 똑같아요.</p>
       <ul class="apx-list">
-        <li><b>PC 알림</b> — 8진·오뉴스 진행을 화면 테두리 알림으로, 근무·공지 알림도 PC로</li>
+        <li><b>PC 알림</b> — 8진·뉴스 진행을 화면 테두리 알림으로, 근무·공지 알림도 PC로</li>
         <li><b>WISE 자동</b> — 근무 칩을 누르면 근무시간 입력, 휴가·식단도 저절로</li>
-        <li><b>진입시간</b> — 오늘 8뉴스·오뉴스 시각</li>
+        <li><b>진입시간</b> — 오늘 8뉴스·낮 뉴스 시각</li>
       </ul>
       ${_apxGuideHTML()}
     </div>
@@ -551,7 +551,7 @@ function _tourSteps(){
   if(wiseOk) st.push({ sel:'#ndt-wise', title:'먼저 WISE·NDS에 연결해요', body:'위쪽 <b>[WISE × NDS 로그인]</b>을 누르면 WISE 로그인 창만 떠요. 평소처럼 로그인하면 같은 아이디로 <b>NDS도 같이</b> 로그인돼요 — 버튼이 초록 <b>연결됨</b>, NDS 글자가 파랗게 바뀌고, 앱을 껐다 켜도 연결이 유지돼요.' });
   if(wiseOk&&_wtAllowed()) st.push({ sel:['#my-schedule-card .mw-day.today','#my-schedule-card .mw-day'], home:true, title:'근무 칩을 누르면 WISE 근무시간이 자동으로', body:'홈 <b>이번 주 내 근무</b>에서 오늘 칩을 누르면 근무시간 입력 창이 떠요. 정근은 <b>12:00–21:00</b>, 당직은 <b>21:00–10:00(N)</b>이 저절로 들어가고, 휴일이면 대휴도 고를 수 있어요. <b>[채우고 결재]</b>를 누르면 WISE 창 없이 결재 확인까지 한 번에 끝나요.' });
   st.push({ sel:'#nd-titlebar .ndt-phone', title:'휴대폰에도 깔아 두세요', body:'위쪽 <b>휴대폰</b> 버튼을 누르면 QR 코드와 휴대폰별 설치 순서가 나와요. 카메라로 찍어 앱으로 설치하면 밖에서도 근무표를 보고, 근무·진행 알림을 휴대폰으로 받아요.' });
-  st.push({ sel:'#nd-titlebar .ndt-user button', title:'PC 알림도 켜 두세요', body:'<b>알림 설정</b>에서 PC 알림을 켜면 8진·오뉴스 진행이 화면 테두리 알림으로 와요. 앱은 창을 닫아도 오른쪽 아래 트레이에서 계속 알림을 받아요.' });
+  st.push({ sel:'#nd-titlebar .ndt-user button', title:'PC 알림도 켜 두세요', body:'<b>알림 설정</b>에서 PC 알림을 켜면 8진·'+newsOhShow(_todayStr())+' 진행이 화면 테두리 알림으로 와요. 앱은 창을 닫아도 오른쪽 아래 트레이에서 계속 알림을 받아요.' });
   return st;
 }
 function _ndTourFromMenu(){ document.getElementById('ndt-pop')?.remove(); ndAppTour(true); }   // 렌치 메뉴 [사용법 다시 보기]

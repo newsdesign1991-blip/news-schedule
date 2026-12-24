@@ -16,6 +16,7 @@ function renderWorkshop() {
     if (data.draft.rangeStart) { wsRangeStart=data.draft.rangeStart; wsRangeEnd=data.draft.rangeEnd; }
   }
   document.querySelectorAll('.ws-brush-btn[data-desknm]').forEach(el => { el.textContent = deskName(el.dataset.desknm, wsRangeStart); });   // 데스크 붓 이름 = 작성소 기간 이름(12-21)
+  document.querySelectorAll('.ws-brush-btn[data-newsohnm]').forEach(el => { el.textContent = newsOhName(wsRangeStart, +el.dataset.newsohnm); });   // 뉴.오 붓도 새 기간부터 '오전'(12-25)
   updateSettingsSummary();
   renderDeployLog();
   const wsEl=document.getElementById('ws-start');
@@ -260,7 +261,7 @@ function renderWorkshopTable() {
         if(!isHoliday&&!entry?.morningDesk) missing.push('오전데');
         if(!entry?.danjik) missing.push('당직');
         if(!entry?.weekday8jin) missing.push('8진');
-        if(!isHoliday&&!entry?.newsOh) missing.push('오.뉴');   // 공휴일엔 뉴.오 없음
+        if(!isHoliday&&!entry?.newsOh) missing.push(newsOhNew(dateStr)?'오전':'오.뉴');   // 공휴일엔 뉴.오 없음
         if(isHoliday&&!entry?.ilgeun) missing.push('일근');   // 평일 편성 공휴일 = 평일 틀 + 일근
         // 평일 조근 인원 체크: 실제 조근 커버 인원이 풀 인원보다 적으면 경고
         const jogeunPoolForCheck = getStaff('조근', dateStr);
@@ -323,8 +324,8 @@ function renderWorkshopTable() {
       else if((s.id===danjikId||s.id===danjik2Id)&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text=(s.id===danjik2Id&&s.id!==danjikId)?'당직2':danjik2Id?'당직1':'당직';}
       else if((entry?.restWorkers||[]).includes(s.id)){color='var(--muted)';text='휴무';}   // 작성소만 '휴무'(배포 근무표는 빈칸, 11-10)
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
-      else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
-      else if(entry?.newsOh2===s.id){workCount[s.id]++;bg='var(--r-news2-bg)';color='var(--r-news2-fg)';fw='700';text='뉴.오2';}
+      else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text=newsOhName(dateStr);}
+      else if(entry?.newsOh2===s.id){workCount[s.id]++;bg='var(--r-news2-bg)';color='var(--r-news2-fg)';fw='700';text=newsOhName(dateStr,2);}
       else if(entry?.weekend8jin===s.id||entry?.weekday8jin===s.id){workCount[s.id]++;color='#d65a52';fw='700';text='8진';}
       else if(entry?.weekend8jin2===s.id||entry?.weekday8jin2===s.id){workCount[s.id]++;color='#d65a52';fw='700';text='8진2';}
       else if(((isWeekdayForm(dateStr)&&jogeunSubReverse[s.id])||(entry?.jogeunExtra||[]).includes(s.id))){workCount[s.id]++;bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';}
@@ -369,8 +370,8 @@ function renderWorkshopTable() {
         else if(entry?.weekend8jin2===s.id){workCount[s.id]++;color='#d65a52';fw='700';text='8진2';}
       } else if((entry?.restWorkers||[]).includes(s.id)){color='var(--muted)';text='휴무';}   // 작성소만 '휴무'
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
-      else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
-      else if(entry?.newsOh2===s.id){workCount[s.id]++;bg='var(--r-news2-bg)';color='var(--r-news2-fg)';fw='700';text='뉴.오2';}
+      else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text=newsOhName(dateStr);}
+      else if(entry?.newsOh2===s.id){workCount[s.id]++;bg='var(--r-news2-bg)';color='var(--r-news2-fg)';fw='700';text=newsOhName(dateStr,2);}
       else if((entry?.vw?.workers||[]).includes(s.id)){workCount[s.id]++;bg='var(--vw-bg)';color='var(--vw-light)';fw='700';text='VW';}
       else if((entry?.cg?.workers||[]).includes(s.id)){workCount[s.id]++;bg='var(--cg-bg)';color='var(--cg-light)';fw='700';text='CG';}
       else if(entry){bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';workCount[s.id]++;}
@@ -412,8 +413,8 @@ function renderWorkshopTable() {
       else if((s.id===danjikId||s.id===danjik2Id)&&entry){workCount[s.id]++;bg='#d65a52';color='#fff';fw='700';text=(s.id===danjik2Id&&s.id!==danjikId)?'당직2':danjik2Id?'당직1':'당직';}
       else if((entry?.restWorkers||[]).includes(s.id)){color='var(--muted)';text='휴무';}   // 작성소만 '휴무'(배포 근무표는 빈칸, 11-10)
       else if((entry?.jogeunEdu||[]).includes(s.id)){workCount[s.id]++;bg='var(--r-edu-bg)';color='var(--r-edu-fg)';fw='700';text='조근';}
-      else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text='뉴.오';}
-      else if(entry?.newsOh2===s.id){workCount[s.id]++;bg='var(--r-news2-bg)';color='var(--r-news2-fg)';fw='700';text='뉴.오2';}
+      else if(entry?.newsOh===s.id){workCount[s.id]++;bg='var(--r-news-bg)';color='var(--r-news-fg)';fw='700';text=newsOhName(dateStr);}
+      else if(entry?.newsOh2===s.id){workCount[s.id]++;bg='var(--r-news2-bg)';color='var(--r-news2-fg)';fw='700';text=newsOhName(dateStr,2);}
       else if(entry?.weekend8jin===s.id||entry?.weekday8jin===s.id){workCount[s.id]++;color='#d65a52';fw='700';text='8진';}
       else if(entry?.weekend8jin2===s.id||entry?.weekday8jin2===s.id){workCount[s.id]++;color='#d65a52';fw='700';text='8진2';}
       else if(((isWeekdayForm(dateStr)&&jogeunSubReverse[s.id])||(entry?.jogeunExtra||[]).includes(s.id))){workCount[s.id]++;bg='var(--r-jogeun-bg)';color='var(--r-jogeun-fg)';fw='700';text='조근';}
@@ -449,7 +450,7 @@ function renderWorkshopTable() {
       (entry?.xr||[]).filter(id=>!_excl(id)).forEach(id=>{const p=staffById(id);if(p)_cgDbg.push(p.name+'(XR)');});
       if(!_ilgeunIsVW&&_ilgeunOk&&!_vwSet.has(entry.ilgeun)){const p=staffById(entry.ilgeun);if(p)_cgDbg.push(p.name+'(일근)');}
       _8jinIds.filter(id=>{if(_vwSet.has(id)||_cgWorkersSet.has(id))return false;const d=(deptOn(staffById(id),dateStr)||'').toLowerCase();return d==='cg'||d==='xr';}).forEach(id=>{const p=staffById(id);if(p)_cgDbg.push(p.name+'(8진)');});
-      _newsOhIds.filter(id=>{if(_vwSet.has(id)||_cgWorkersSet.has(id))return false;const d=(deptOn(staffById(id),dateStr)||'').toLowerCase();return d==='cg'||d==='xr';}).forEach(id=>{const p=staffById(id);if(p)_cgDbg.push(p.name+'(뉴.오)');});
+      _newsOhIds.filter(id=>{if(_vwSet.has(id)||_cgWorkersSet.has(id))return false;const d=(deptOn(staffById(id),dateStr)||'').toLowerCase();return d==='cg'||d==='xr';}).forEach(id=>{const p=staffById(id);if(p)_cgDbg.push(p.name+'('+newsOhName(dateStr)+')');});
       const _cgTip=_cgDbg.join(', ');
       tbody+=`<td title="${_cgTip}" style="text-align:center;font-size:11px;font-weight:700;color:${cgCnt?'var(--cg-light)':'var(--muted)'};cursor:help;">${cgCnt||'-'}</td>`;
     }
@@ -530,7 +531,7 @@ const WS_BRUSH_LABELS = {
   'select':'마우스 선택','special:excluded-work':'정근 · 집계 제외','special:n':'N','special:vw2':'VW2','special:cg2':'CG2','rest':'휴무',
   'work':'정근','vw-desk':'VW데스크',get desk8(){ return deskName('a',wsRangeStart); },get desk5(){ return deskName('b',wsRangeStart); },   // 작성소 기간 이름(12-21)
   'danjik':'당직','jogeun':'조근','ojende':'오전데','8jin':'8진','8jin2':'8진2',
-  'ilgeun':'일근','newsoh':'뉴.오','newsoh2':'뉴.오2','leave':'신휴가','off':'지우기'
+  'ilgeun':'일근',get newsoh(){ return newsOhName(wsRangeStart); },get newsoh2(){ return newsOhName(wsRangeStart,2); },'leave':'신휴가','off':'지우기'
 };
 function setWsBrush(type) {
   wsBrushType = (wsBrushType === type && type !== 'select') ? null : type;
@@ -1872,7 +1873,7 @@ function _wsCtxOpen(td,ev){
   m.id='ws-ctx'; m.className='ws-ctx'; m.setAttribute('role','menu'); m.setAttribute('aria-label','칸에 넣기');
   m.innerHTML=`<div class="ws-ctx-head"><b>${head}</b><span>오른쪽 클릭 메뉴</span></div>
     <div class="ws-ctx-body">
-      ${sec('근무',WS_CTX_WORK.map(([k,l])=>chip(`data-type="${k}"`,k==='desk8'||k==='desk5'?deskName(k==='desk8'?'a':'b',wsRangeStart):l,brushStyle(k))).join(''))}
+      ${sec('근무',WS_CTX_WORK.map(([k,l])=>chip(`data-type="${k}"`,k==='desk8'||k==='desk5'?deskName(k==='desk8'?'a':'b',wsRangeStart):k==='newsoh'||k==='newsoh2'?newsOhName(wsRangeStart,k==='newsoh2'?2:1):l,brushStyle(k))).join(''))}
       ${sec('당직',byGroup('당직'),'당직2 = 배우는 사람(다음 날 퇴근, 인원 X)')}
       ${sec('인원 집계 제외',byGroup('인원 집계 제외'),'칸에만 보이고 인원엔 안 셈')}
       ${sec('출장 · 교육 · 기타',byGroup('출장 · 교육 · 기타'),'인원에서 빠짐')}

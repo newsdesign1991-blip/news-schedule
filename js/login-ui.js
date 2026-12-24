@@ -179,7 +179,7 @@ function openNotifySheet(){
       <div class="ns-g-title">근무</div>
       <div class="ns-card">
         ${row('work','근무 알림','매일 내 근무(당직·조근·일근 등) 안내', n.work)}
-        ${row('news','8진·뉴오 진행 알림','8진·뉴스오 근무 날 진행 시각 안내', n.news)}
+        ${row('news',`8진·${newsOhNew(_todayStr())?'2시뉴스':'뉴오'} 진행 알림`,`8진·${newsOhNew(_todayStr())?'오전':'뉴스오'} 근무 날 진행 시각 안내`, n.news)}
       </div>
     </div>
     <div class="ns-group ns-g-team">

@@ -31,7 +31,7 @@ function _tagDefs(dept, employmentType) {
   }
   if (dept!=='조근') tags.push({val:'canJogeunSub', label:'조근 대타', bg:'#8893dc'});   // 조근조 휴가 때 대신 들어갈 사람(자동 생성은 이 표시자만, 아무도 없으면 프리랜서 전체)
   if (employmentType==='freelancer') {
-    tags.push({val:'canNewsOh', label:'뉴.오', bg:'#f5e2cc', dark:true});
+    tags.push({val:'canNewsOh', label:newsOhName(_todayStr()), bg:'#f5e2cc', dark:true});
     tags.push({val:'canWeekend8jin', label:'주말 8진', bg:'#d65a52'});
   } else {
     tags.push({val:'canWeekday8jin', label:'평일 8진', bg:'#d65a52'});
@@ -162,7 +162,7 @@ function renderStaffTable() {
       s.canVW&&chip('#eef0ff','#4b52d6','VW지원'),
       s.canCG&&chip('#e3f1f6','#3a7f96','CG지원'),
       s.can3D&&chip('#efe8fa','#7a52c0','3D'),
-      s.canNewsOh&&chip('#f5e2cc','#9c6b4a','뉴.오'),
+      s.canNewsOh&&chip('#f5e2cc','#9c6b4a',newsOhName(_todayStr())),
       s.canWeekend8jin&&chip('#fde2e0','#c0392b','주말8진'),
       s.canWeekday8jin&&chip('#fde2e0','#c0392b','평일8진'),
       s.canJogeunSub&&chip('#e8eaf8','#5560b8','조근대타'),

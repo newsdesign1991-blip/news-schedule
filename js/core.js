@@ -282,6 +282,11 @@ function deskNameFrom() {
   return e ? addDays(e, 1) : '';
 }
 // k 'a' = desk8(8데A · 옛 8데스), 'b' = desk5(8데B · 옛 5데스). ds 없으면 새 이름
+// 뉴.오 → '오전'(12-25 사용자: 1월 새 근무부터 오뉴스가 없어지고 2시뉴스가 생김 — 뉴.오 근무자 이름이 '오전'이 되고 2시뉴스 진행을 감). 바뀌는 날 = 데스크 이름과 같은 날. 데이터 키(newsOh·newsOh2)·색은 그대로
+//  newsOhNew = 그날이 새 이름인가, newsOhName(ds, 2) = 두 번째 자리, newsOhShow = 그날 가는 뉴스 이름(큐시트로 정확히 고르는 건 js/news-cue.js cueOh). 서버 notify 도 settings.deskNameFrom 으로 같은 규칙
+function newsOhNew(ds) { return !ds || String(ds) >= deskNameFrom(); }
+function newsOhName(ds, n) { return (newsOhNew(ds) ? '오전' : '뉴.오') + (n === 2 ? '2' : ''); }
+function newsOhShow(ds) { return newsOhNew(ds) ? '2시뉴스' : '오뉴스'; }
 function deskName(k, ds) { const nw = !ds || String(ds) >= deskNameFrom(); return k === 'b' ? (nw ? '8데B' : '5데스') : (nw ? '8데A' : '8데스'); }
 // 부서 이동 예약 날짜가 되면 지금 부서(s.dept)도 그 부서로(10-27 사용자 '그 날짜가 되면 이동돼 있어야') — 직원 관리·홈·CG배정 등 대부분이 s.dept(지금 부서)를 씀.
 // 지난 달 표·통계가 안 바뀌게 옮기기 전 부서는 deptSchedule 맨 앞 {start:'0000-01-01'(처음부터), dept:옛 부서}로 남김 → deptOn 은 어느 날이든 그대로 맞음.

@@ -51,7 +51,7 @@ function _cgaPeople(ds) {
   // 11-29 복합 근무: CG·XR 밖 부서(PJ·SPORTS)라도 칸이 복합 근무이고 역할 자리로 CG 인원에 들면 목록에(홈 CG 칩과 같게) — 일근 = VW 사람 빼고, 8진·뉴.오 = 주말·공휴일 PJ
   const off = (w => w === 0 || w === 6)(new Date(ds + 'T00:00:00').getDay()) || !!(data.holidays && data.holidays[ds]);
   const comboCg = id => !!id && typeof _comboCellOf === 'function' && _comboCellOf(entry, id, [...lv]) && (id === entry.ilgeun ? dept(id) !== 'vw' && !(typeof _ilHolOut === 'function' && _ilHolOut(ds)) : off && dept(id) === 'project' && [entry.weekend8jin, entry.weekday8jin, entry.weekend8jin2, entry.weekday8jin2, entry.newsOh, entry.newsOh2].includes(id));
-  [['8진', entry.weekend8jin], ['8진', entry.weekday8jin], ['8진', entry.weekend8jin2], ['8진', entry.weekday8jin2], ...(typeof ndNote8jin === 'function' ? (x => [...x.j1, ...x.j2].map(id => ['8진', id]))(ndNote8jin(entry)) : []), ['뉴.오', entry.newsOh], ['뉴.오', entry.newsOh2], ['일근', entry.ilgeun], ['일근', entry.ilgeun2]]   // 2번째 일근(ilgeun2)도 일근(11-29)
+  [['8진', entry.weekend8jin], ['8진', entry.weekday8jin], ['8진', entry.weekend8jin2], ['8진', entry.weekday8jin2], ...(typeof ndNote8jin === 'function' ? (x => [...x.j1, ...x.j2].map(id => ['8진', id]))(ndNote8jin(entry)) : []), [newsOhName(ds), entry.newsOh], [newsOhName(ds), entry.newsOh2], ['일근', entry.ilgeun], ['일근', entry.ilgeun2]]   // 2번째 일근(ilgeun2)도 일근(11-29)
     .forEach(([t, id]) => { if (id && seen.has(id)) { const p = out.find(x => x.id === id); if (p && (!p.tag || p.tag === 'CG대체' || p.tag === 'XR' || p.tag === 'PROJECT')) p.tag = t; } else if (!vwW.has(id)) add(id, t, !comboCg(id)); });   // 11-29 복합 근무: VW 사람 8진/CG 등은 'CG대체' 말고 역할, CG·XR 사람이 X/VW(VW 지원)면 CG 목록에 안 넣음 / 역할이 부서 꼬리표 XR·PROJECT 보다 먼저(홈 칩처럼)
   // 표에 보이는 그대로(10-21): 엑셀에서 가져온 칸·손으로 쓴 칸은 그 글자를 따름 — 예) 부서를 VW→CG로 옮겼는데 그날 목록은 예전 VW 그대로이고
   //   표의 CG 줄 칸엔 '정근'이 보이는 경우. 그냥 목록만 있는 칸(VW 대체 등)은 위에서 이미 셈. 회색(특별 작업)·집계 제외 칸은 뺌
@@ -62,7 +62,7 @@ function _cgaPeople(ds) {
     const text = imp ? imp.text : (cus && cus.text); if (!text) return;
     if (imp ? ((entry.importedCells[s.id] || {}).gray || (entry.importedCells[s.id] || {}).pink || (entry.importedCells[s.id] || {}).lav) : (cus.excl || cus.bg === '#ffc1df')) return;   // 분홍(출장·교육·기타)·연보라(근무자로 안 셈, 11-28)도 뺌(10-27)
     const k = WORK_TYPE_MAP[_normalizeImportedWorkType(text)];
-    const t = (k === 'work' || k === 'cg-sub') ? (d === 'xr' ? 'XR' : '') : (k === '8jin' || k === '8jin2') ? '8진' : (k === 'newsoh' || k === 'newsoh2') ? '뉴.오' : k === 'ilgeun' ? '일근' : undefined;
+    const t = (k === 'work' || k === 'cg-sub') ? (d === 'xr' ? 'XR' : '') : (k === '8jin' || k === '8jin2') ? '8진' : (k === 'newsoh' || k === 'newsoh2') ? newsOhName(ds) : k === 'ilgeun' ? '일근' : undefined;
     if (t !== undefined) add(s.id, t, true);
   });
   // 손으로 넣고 뺀 사람(그날만) — 10-21부터 모든 PC 공용(nd_data 'cgman' adj, 5초마다 맞춤)

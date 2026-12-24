@@ -477,6 +477,7 @@ const NOTIFY_DEFAULT_TYPES = [
   { key:'ilgeun',  label:'일근',            time:'09:00', enabled:true,  body:'{이름}님, 오늘은 일근입니다.' },
   { key:'newsoh',  label:'뉴.오',         time:'13:00', enabled:true,  body:'{이름}님, 오늘은 뉴.오 근무입니다.' },
   { key:'newsohGo', label:'오뉴스 진행 (뉴.오 근무자, 따로 한 번 더)', time:'16:30', enabled:true, body:'{이름}님, 오뉴스 진행 시간입니다.' },   // 서버 notify 함수가 뉴.오 근무자에게 이 시각에 따로 보냄(PC 앱은 빨간 화면 알림)
+  { key:'news2Go', label:'2시뉴스 진행 (오전 근무자, 따로 한 번 더)', time:'13:40', enabled:true, body:'{이름}님, 2시뉴스 진행 시간입니다.' },   // 12-25: 1월 새 근무(core.js newsOhNew)부터 오뉴스 대신. 큐시트에서 시각을 알면 진입 20분 전, 모르면 이 시각
   { key:'vw',      label:'VW 근무',         time:'09:00', enabled:true,  body:'{이름}님, 오늘은 VW 근무입니다.' },
   { key:'cg',      label:'CG 근무',         time:'09:00', enabled:true,  body:'{이름}님, 오늘은 CG 근무입니다.' },
   { key:'general', label:'기타 근무 (XR·PROJECT·SPORTS)',        time:'09:00', enabled:true,  body:'{이름}님, 오늘 근무가 있습니다.' },
@@ -499,15 +500,18 @@ function getNotifyConfig() {
     if (!ex) cfg.types.push({...def});
     else if (ex.body===undefined) ex.body = def.body;   // 기존 설정에 알림 내용 채우기
   });
+  { const at=k=>{ const i=NOTIFY_DEFAULT_TYPES.findIndex(d=>d.key===k); return i<0?99:i; }; cfg.types.sort((a,b)=>at(a.key)-at(b.key)); }   // 새로 생긴 종류도 제자리에(목록 순서)
   return cfg;
 }
 function renderNotifyTab() {
   const cfg = getNotifyConfig();
   const body = document.getElementById('notify-tab-body');
   if (!body) return;
-  const rows = cfg.types.map(t=>`
+  // 뉴.오 이름이 바뀌는 날(1월 새 근무)까지는 오뉴스 진행·2시뉴스 진행을 둘 다, 그 뒤엔 2시뉴스만 보임(12-25)
+  const _ntNew = newsOhNew(_todayStr()), _ntLabel = t => t.key==='newsoh' ? newsOhName(_todayStr()) : t.key==='news2Go'&&!_ntNew ? `${t.label} — ${+deskNameFrom().slice(5,7)}/${+deskNameFrom().slice(8)}부터` : t.label;
+  const rows = cfg.types.filter(t=>!(_ntNew&&t.key==='newsohGo')).map(t=>`
     <tr style="border-bottom:1px solid var(--border);">
-      <td style="padding:9px 8px;font-weight:600;font-size:13px;white-space:nowrap;vertical-align:top;">${t.label}</td>
+      <td style="padding:9px 8px;font-weight:600;font-size:13px;white-space:nowrap;vertical-align:top;">${_ntLabel(t)}</td>
       <td style="padding:9px 8px;text-align:center;vertical-align:top;">
         <input type="time" class="form-input" style="width:110px;padding:5px 8px;display:inline-block;"
           value="${t.time||'09:00'}" data-nt-time="${t.key}" ${t.enabled?'':'disabled'}>
@@ -802,7 +806,7 @@ async function togglePush(want) {
   if (want === 'on') { if (!on) return enablePush(); toast('이미 알림이 켜져 있어요.','success'); renderMySchedule(); return _refreshUserSettingsModal(); }
   if (want === 'off') {
     if (!on) return _refreshUserSettingsModal();
-    if (!confirm(ND_APP ? '이 PC 알림을 끌까요? 8진·오뉴스 진행 알림도 이 PC에 안 와요.' : '이 기기 알림을 끌까요?')) return;
+    if (!confirm(ND_APP ? '이 PC 알림을 끌까요? 8진·'+newsOhShow(_todayStr())+' 진행 알림도 이 PC에 안 와요.' : '이 기기 알림을 끌까요?')) return;
     return disablePush();
   }
   if (on) disablePush(); else enablePush();

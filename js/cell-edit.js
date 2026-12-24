@@ -81,7 +81,7 @@ const SPECIAL_DUTIES = [
 const COMBO_BASE = {
   ilgeun:{label:'일근',short:'일',bg:'var(--r-ilgeun-bg)',color:'var(--r-ilgeun-fg)'},
   '8jin':{label:'8진',short:'8진',bg:'',color:'#d65a52'},
-  newsoh:{label:'뉴.오',short:'뉴.오',bg:'var(--r-news-bg)',color:'var(--r-news-fg)'}
+  newsoh:{get label(){ return newsOhName(typeof wsRangeStart!=='undefined'?wsRangeStart:undefined); },get short(){ return this.label; },bg:'var(--r-news-bg)',color:'var(--r-news-fg)'}
 };
 const COMBO_PLACE = { desk:{label:'데스크',short:'데'}, 'cg-sub':{label:'CG 지원',short:'CG'}, 'vw-sub':{label:'VW 지원',short:'VW'} };
 const _COMBO_TOK = {'일':'ilgeun','일근':'ilgeun','8진':'8jin','뉴오':'newsoh','뉴.오':'newsoh','오전':'newsoh','오전1':'newsoh','오전2':'newsoh','데':'desk','데스':'desk','데스크':'desk','cg':'cg-sub','vw':'vw-sub',

@@ -350,8 +350,8 @@ function _calRolesShort(entry, sid, ds){   // ds 있으면 조근 부서 기본 
   else if((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') add('CG',C.cg);
   // 독립 역할
   if(entry.ilgeun===sid||entry.ilgeun2===sid) add('일근',C.g);
-  if(entry.newsOh===sid) add('뉴오',C.p);
-  if(entry.newsOh2===sid) add('뉴오2',C.p);
+  if(entry.newsOh===sid) add(newsOhNew(ds)?'오전':'뉴오',C.p);
+  if(entry.newsOh2===sid) add(newsOhNew(ds)?'오전2':'뉴오2',C.p);
   if(entry.weekend8jin===sid||entry.weekday8jin===sid||ndNote8jin(entry).j1.includes(sid)) add('8진',C.p);   // 비고 '이름 8진'도(11-17)
   else if(entry.weekend8jin2===sid||entry.weekday8jin2===sid||ndNote8jin(entry).j2.includes(sid)) add('8진2',C.p);   // 두 번째 8진(11-29)
   if(entry.satMorning===sid) add('조근',C.y);
@@ -525,7 +525,7 @@ function showDayModal(dateStr) {
     [entry.weekday8jin,entry.weekend8jin,entry.weekday8jin2,entry.weekend8jin2,entry.newsOh,entry.newsOh2,entry.ilgeun,entry.vw?.desk,entry.cg?.desk8,entry.cg?.desk5,entry.cg?.desk,entry.morningDesk,entry.satMorning]
       .forEach(id=>{ if(!id||_inAny.has(id)||id===entry.danjik||id===entry.danjik2||(data.leaves?.[id]||[]).includes(dateStr)||(data.newLeaves?.[dateStr]||[]).includes(id)) return; const k=String(deptOn(staffById(id),dateStr)||'').toLowerCase(); _inAny.add(id); (_ex[k]||=[]).push(id); });
     const _n8=(x=>new Set([...x.j1,...x.j2]))(nd8jinIds(entry));
-    const _tg=id=>_n8.has(id)?'8진':(id===entry.newsOh||id===entry.newsOh2)?'뉴.오':(id===entry.ilgeun||id===entry.ilgeun2)?'일근':id===entry.morningDesk?'오전데':id===entry.satMorning?'조근':'';   // 홈 칩과 같은 꼬리표
+    const _tg=id=>_n8.has(id)?'8진':(id===entry.newsOh||id===entry.newsOh2)?newsOhName(dateStr):(id===entry.ilgeun||id===entry.ilgeun2)?'일근':id===entry.morningDesk?'오전데':id===entry.satMorning?'조근':'';   // 홈 칩과 같은 꼬리표
     const _d8=entry.cg?.desk8||entry.cg?.desk, _d5=entry.cg?.desk5;   // CG 데스크 = desk8(옛 desk)·desk5 — 홈처럼 ★·☆
     const depts=[
       {key:'xr',label:'XR',bg:'var(--xr-bg)',fg:'var(--xr-light)',workers:(entry.xr||[])},

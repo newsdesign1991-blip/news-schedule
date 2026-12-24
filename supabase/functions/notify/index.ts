@@ -21,17 +21,30 @@ const CORS = {
 // 크론 이번 분에 보낼 알림이 있을 수 있나(아래 '크론 알림 모드'의 due 규칙을 넉넉하게 — 아니라고 할 때만 확실). lite = { settings, notices }, cueT = 큐시트 오늘 칸
 // 크론 첫 읽기: JSON 경로 읽기(payload->a->b)가 이 서버에서 안 되면 true — 이 인스턴스는 예전 읽기로(11-08)
 let liteOld = false
+// 뉴.오 근무자가 진행 가는 뉴스(12-25): 새 근무(settings.deskNameFrom — 앱 js/core.js newsOhNew 와 같은 날)부터 이름이 '오전'이 되고 오뉴스 대신 2시뉴스.
+// 그날 큐시트에 2시뉴스가 없고 오뉴스가 있으면 오뉴스로(편성이 하루이틀 어긋나도 안 놓치게). 앱 js/news-cue.js cueOh 와 같은 규칙
+const OH_NEW_FROM = '2027-01-04'   // 설정이 비었을 때만
+const ohIsNew = (settings: any, day: string) => day >= String(settings?.deskNameFrom || OH_NEW_FROM)
+function ohPick(cueT: any, isNew: boolean): { k: 'news2' | 'newsOh', label: string, t: string } {
+  const hm = (v: any) => /^\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : ''
+  const t2 = isNew ? hm(cueT?.news2) : '', t5 = hm(cueT?.newsOh)
+  return t2 || (isNew && !t5) ? { k: 'news2', label: '2시뉴스', t: t2 } : { k: 'newsOh', label: '오뉴스', t: t5 }
+}
+// 진행 알림 설정(알림 제어) — 큐시트를 모를 때 쓰는 시각: 오뉴스 16:30, 2시뉴스 13:40
+const ohGoCfg = (types: any[], k: string) => (types || []).find((t: any) => t?.key === (k === 'news2' ? 'news2Go' : 'newsohGo')) || { enabled: true, time: k === 'news2' ? '13:40' : '16:30', body: '' }
 function cronMaybeDue(lite: any, cueT: any, todayStr: string, curMin: number): boolean {
   const hm = (v: any) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : -1 }
   const types: any[] = Array.isArray(lite?.settings?.notify?.types) ? lite.settings.notify.types : []
   if (types.some((t: any) => t && hm(t.time) === curMin)) return true                                 // 정한 시각 알림(근무 종류별·오뉴스 진행 newsohGo)
   if (!types.some((t: any) => t?.key === 'newsohGo') && curMin === hm('16:30')) return true            // newsohGo 설정이 없을 때 기본 16:30
+  if (!types.some((t: any) => t?.key === 'news2Go') && curMin === hm('13:40')) return true             // 2시뉴스 진행(12-25)도
   const sent: any = cueT?.sent || {}
   const man8 = lite?.notices?.[todayStr]?.news8Time
   const n8Use = man8 && /^\d{1,2}:\d{2}$/.test(man8) ? String(man8) : (hm(cueT?.news8) >= 0 ? String(cueT.news8) : '')
   const win = (t: number) => t >= 0 && curMin >= t - 20 && curMin < t                                // 진입 20분 전 ~ 진입 전(8데스크 10분 전도 이 안)
   if (win(hm(n8Use)) && (sent.news8 !== n8Use || sent.desk8 !== n8Use)) return true
   if (win(hm(cueT?.newsOh)) && sent.newsOh !== String(cueT.newsOh)) return true
+  if (win(hm(cueT?.news2)) && sent.news2 !== String(cueT.news2)) return true
   const n15 = (Array.isArray(cueT?.progs) ? cueT.progs : []).filter((g: any) => /SBS\s*뉴스\s*\(\s*15\s*시\s*\)|^15시\s*뉴스/.test(String(g?.n || '')) && !/\(R\)|재방/.test(String(g?.n || ''))).map((g: any) => String(g?.s || '')).filter((v: string) => /^\d{2}:\d{2}$/.test(v)).sort()[0] || ''
   if (win(hm(n15)) && (sent.news15 !== n15 || sent.desk15 !== n15)) return true                        // 15시 뉴스(주말·공휴일 판단은 안 함 — 넉넉히)
   return false
@@ -171,12 +184,15 @@ Deno.serve(async (req) => {
   // 담당 PC 1대만(10-17): payload.leader = { dev, name, until(20분) } — 다른 PC가 살아 있는 자리표를 들고 있으면 저장하지 않고 leader:false.
   // days 없이 부르면 자리표만 잡음/늘림. 저장 때 오늘 8뉴스·오뉴스 시각이 '바뀌면'(전에도 값 있음) 아래(구독 읽은 뒤)에서 그날 8진·뉴오에게 변경 알림.
   let cueChanged: { k: string, from: string, to: string }[] = []
+  let cueToday: any = null   // 저장한 오늘 칸(변경 알림이 오뉴스·2시뉴스 중 그날 것만 보내게)
   // 큐시트 저장(nd_data id='cue', 60일): 담당 자리표 leader(20분) — force 가 아니면 다른 담당이 살아 있을 때 저장 안 함. 오늘 시각이 바뀌면 chg
   async function cueStore(dev: string, who: string, clean: any, hasDays: boolean, force: boolean) {
     const nowIso = new Date().toISOString()
     const kToday = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)
     const cutoff = new Date(Date.now() + 9 * 3600e3 - 60 * 864e5).toISOString().slice(0, 10)
     let result: any = null, chg: { k: string, from: string, to: string }[] = []
+    // 아침 8시 전에 바뀐 건 바로 안 알리고 바뀌기 전 시각을 held 에 남겼다가 8시 넘어 첫 저장 때 알림(12-25 사용자 — 밤·새벽에 알림 X)
+    const early = new Date(Date.now() + 9 * 3600e3).getUTCHours() < 8
     for (let attempt = 0; attempt < 8 && !result; attempt++) {
       const { data: row, error } = await sb.from('nd_data').select('payload, updated_at').eq('id', 'cue').maybeSingle()
       if (error) return { result: { error: error.message }, chg }
@@ -188,14 +204,19 @@ Deno.serve(async (req) => {
       for (const k of Object.keys(old)) if (k >= cutoff) days[k] = old[k]
       for (const ds of Object.keys(clean)) days[ds] = { ...clean[ds], sent: old[ds]?.sent || {} }   // 크론이 보낸 표시는 그대로
       const c2: { k: string, from: string, to: string }[] = []
-      if (clean[kToday] && old[kToday]) for (const k of ['news8', 'newsOh']) { const x = String(old[kToday][k] || ''), y = String(clean[kToday][k] || ''); if (x && y && x !== y) c2.push({ k, from: x, to: y }) }
+      if (clean[kToday] && old[kToday]) for (const k of ['news8', 'newsOh', 'news2']) {
+        const x = String(old[kToday].held?.[k] || old[kToday][k] || ''), y = String(clean[kToday][k] || '')
+        if (!x || !y || x === y) continue
+        if (early) days[kToday].held = { ...(days[kToday].held || {}), [k]: x }
+        else c2.push({ k, from: x, to: y })
+      }
       const pay = { ...pay0, days, leader: { dev, name: who, until: new Date(Date.now() + 20 * 60e3).toISOString() }, fetchedAt: hasDays ? nowIso : (pay0.fetchedAt || '') }
       if (!row) {
         const { error: ie } = await sb.from('nd_data').insert({ id: 'cue', payload: pay, updated_at: nowIso })
-        if (!ie) { chg = c2; result = { ok: true, leader: true } }
+        if (!ie) { chg = c2; cueToday = days[kToday] || null; result = { ok: true, leader: true } }
       } else {
         const { data: upd, error: ue } = await sb.from('nd_data').update({ payload: pay, updated_at: nowIso }).eq('id', 'cue').eq('updated_at', row.updated_at).select('id')
-        if (!ue && upd && upd.length) { chg = c2; result = { ok: true, leader: true } }
+        if (!ue && upd && upd.length) { chg = c2; cueToday = days[kToday] || null; result = { ok: true, leader: true } }
       }
       if (!result) await new Promise(r => setTimeout(r, 40 + attempt * 60 + Math.floor(Math.random() * 120)))
     }
@@ -203,7 +224,7 @@ Deno.serve(async (req) => {
   }
   // NDS 큐시트를 서버가 직접(10-17 — 담당 PC가 꺼져 있어도): 비밀값 NDS_ID·NDS_PW(supabase secrets set — 코드·웹·설치판엔 없음).
   // NDS '로컬 로그인'(공용 계정) → /cuesheet 목록 → 로그아웃. 프로그램 고르기는 js/news-cue.js _cuePick 과 같게. 서버가 담당(leader 'server')이 되면 PC들은 안 읽음
-  const CUE_8 = /8시\s*뉴스|8\s*뉴스/, CUE_OH = /^(SBS\s*)?오\s*뉴스/, CUE_SKIP = /\(R\)|스포츠|예고|재방|하이라이트/
+  const CUE_8 = /8시\s*뉴스|8\s*뉴스/, CUE_OH = /^(SBS\s*)?오\s*뉴스/, CUE_2 = /(^|[^\d])(2|14)\s*시\s*뉴스|두\s*시\s*뉴스|뉴스\s*\(\s*(2|14)\s*시\s*\)/, CUE_SKIP = /\(R\)|스포츠|예고|재방|하이라이트/
   async function serverCue(): Promise<any> {
     const NDS_ID = Deno.env.get('NDS_ID') || '', NDS_PW = Deno.env.get('NDS_PW') || ''
     if (!NDS_ID || !NDS_PW) return { ok: false, error: 'no secret' }
@@ -247,7 +268,7 @@ Deno.serve(async (req) => {
         const first = (re: RegExp) => day.filter(c => re.test(c.name) && !CUE_SKIP.test(c.name)).map(c => c.start).sort()[0] || ''
         const seen = new Set<string>(), progs: any[] = []
         day.slice().sort((a, b) => a.start.localeCompare(b.start)).forEach(c => { const k = c.name + '|' + c.start; if (seen.has(k) || progs.length >= 60) return; seen.add(k); progs.push({ n: c.name, s: c.start }) })
-        clean[ds] = { news8: first(CUE_8), newsOh: first(CUE_OH), progs, at: nowIso }
+        clean[ds] = { news8: first(CUE_8), newsOh: first(CUE_OH), news2: first(CUE_2), progs, at: nowIso }
       }
       const st = await cueStore('server', '서버', clean, true, true)
       return { ok: !!st.result?.leader, changed: st.chg, today: clean[today] ? { news8: clean[today].news8, newsOh: clean[today].newsOh } : null, days: Object.keys(clean).length }
@@ -274,7 +295,7 @@ Deno.serve(async (req) => {
         const d = body.days[ds]
         if (!RE.test(ds) || ds < from || ds > to || !d || typeof d !== 'object') continue
         const progs = Array.isArray(d.progs) ? d.progs.slice(0, 60).map((p: any) => ({ n: String(p?.n || '').slice(0, 60), s: HM.test(String(p?.s || '')) ? String(p.s) : '' })).filter((p: any) => p.n && p.s) : []
-        clean[ds] = { news8: HM.test(String(d.news8 || '')) ? String(d.news8) : '', newsOh: HM.test(String(d.newsOh || '')) ? String(d.newsOh) : '', progs, at: nowIso }
+        clean[ds] = { news8: HM.test(String(d.news8 || '')) ? String(d.news8) : '', newsOh: HM.test(String(d.newsOh || '')) ? String(d.newsOh) : '', news2: HM.test(String(d.news2 || '')) ? String(d.news2) : '', progs, at: nowIso }
         n++
       }
       if (!n) return json({ error: 'empty' }, 400)
@@ -392,7 +413,7 @@ Deno.serve(async (req) => {
   // 이번 분에 보낼 게 있을 수 있는지 작은 것(알림 설정·공지 = 수 KB, 큐시트)만 먼저 보고, 없으면 바로 끝냄. 못 읽거나 애매하면 예전처럼 전부 읽음(놓치지 않게 넉넉히 봄)
   let cronIdle = false   // true = 이번 분엔 보낼 근무·진행 알림이 확실히 없음 → 아래 '크론 알림 모드'(근무표 전체 읽기) 건너뜀
   if (mode === 'cron') {
-    const cueMinute = curMin >= 360 && curMin <= 1290 && curMin % ((curMin >= 840 && curMin <= 1230) ? 5 : 15) === 0   // 아래 serverCue 차례(그대로 둠)
+    const cueMinute = curMin >= 360 && curMin <= 1290 && curMin % ((curMin >= 780 && curMin <= 1230) ? 5 : 15) === 0   // 아래 serverCue 차례(그대로 둠)
     if (curMin % 30 === 7) await pruneAppInboxes()
     // 알림 설정(settings.notify)·오늘 공지의 8뉴스 시각·오늘 큐시트만(전부 합쳐 1~2KB). 경로 읽기가 안 되면(오류) 예전 읽기(설정 전체·공지 전체·큐시트 전체)로
     let lite: any = null, le: any = null, todayCue: any = null, ce: any = null
@@ -480,7 +501,9 @@ Deno.serve(async (req) => {
     const man8 = nd0.notices?.[todayStr]?.news8Time, hasMan8 = !!(man8 && /^\d{1,2}:\d{2}$/.test(String(man8)))
     const toMinOf = (v: any) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : -1 }
     const types: any[] = nd0.settings.notify.types || []
+    const ohK = ohPick(cueToday, ohIsNew(nd0.settings, todayStr)).k   // 오늘 뉴.오(오전) 근무자가 가는 뉴스
     for (const c of list) {
+      if (c.k !== 'news8' && c.k !== ohK) continue
       if (c.k === 'news8' && hasMan8) continue
       const toMin = toMinOf(c.to)
       if (toMin < 0 || curMin >= toMin) continue
@@ -488,9 +511,9 @@ Deno.serve(async (req) => {
       const targets = subs.filter((x: any) => ids.includes(String(x.staff_id)) && pref(x, 'news'))
       if (!targets.length) continue
       if (!(await rateOk('cuechg', 6, 3600e3))) break
-      const label = c.k === 'news8' ? '8뉴스' : '오뉴스'
-      // 다시 갈 알림: 8뉴스 = 8진 근무 알림(알림 제어 8진 켜짐), 오뉴스 = 오뉴스 진행(newsohGo, 설정 없으면 켜짐). 이미 20분 안이면 다음 크론에 바로
-      const t8 = types.find((t: any) => t.key === '8jin'), tOh = types.find((t: any) => t.key === 'newsohGo')
+      const label = c.k === 'news8' ? '8뉴스' : c.k === 'news2' ? '2시뉴스' : '오뉴스'
+      // 다시 갈 알림: 8뉴스 = 8진 근무 알림(알림 제어 8진 켜짐), 오뉴스·2시뉴스 = 진행 알림(newsohGo·news2Go, 설정 없으면 켜짐). 이미 20분 안이면 다음 크론에 바로
+      const t8 = types.find((t: any) => t.key === '8jin'), tOh = ohGoCfg(types, c.k)
       const again = c.k === 'news8' ? !!(t8?.enabled && t8.time) : tOh?.enabled !== false
       const tail = again ? (curMin >= toMin - 20 ? ' 알림은 곧 다시 가요.' : ` 알림은 ${c.to} 20분 전에 다시 가요.`) : ''
       const payload = JSON.stringify({ title: `⏰ ${label} 진입시간 변경`, body: `오늘 ${label} 진입시간이 ${c.from} → ${c.to}(으)로 바뀌었어요.${tail}`, icon: 'icon-192.png', badge: 'icon-192.png', tag: `cuechg-${c.k}-${todayStr}-${c.to}`, renotify: true, data: { url: './' } })
@@ -506,8 +529,8 @@ Deno.serve(async (req) => {
   }
   // 크론은 1분에 1번만 일함(GitHub Actions 실행 겹침·옛 pg_cron·밖에서 반복 호출 — 그 분 근무 알림이 두 번 가지 않게)
   if (mode === 'cron' && !(await rateOk('cron@' + kst.toISOString().slice(0, 16), 1, 3600e3))) return json({ sent: 0, reason: 'already ran this minute' })
-  // 서버가 NDS 직접: 크론이면 06:00~21:30, 오후(14:00~20:30) 5분·그 외 15분마다. cuepull = 지금 한 번(시험·확인용 — 믿을 수 있는 호출만, 로그인 2분 간격은 같음)
-  if (mode === 'cuepull' || (mode === 'cron' && curMin >= 360 && curMin <= 1290 && curMin % ((curMin >= 840 && curMin <= 1230) ? 5 : 15) === 0)) {
+  // 서버가 NDS 직접: 크론이면 06:00~21:30, 오후(13:00~20:30 — 2시뉴스 앞부터) 5분·그 외 15분마다. cuepull = 지금 한 번(시험·확인용 — 믿을 수 있는 호출만, 로그인 2분 간격은 같음)
+  if (mode === 'cuepull' || (mode === 'cron' && curMin >= 360 && curMin <= 1290 && curMin % ((curMin >= 780 && curMin <= 1230) ? 5 : 15) === 0)) {
     const r = await serverCue()
     if (r.changed && r.changed.length) await sendCueChanged(r.changed)
     if (mode === 'cuepull') return json({ ...r, sent, errors })
@@ -647,16 +670,20 @@ Deno.serve(async (req) => {
   const { data: cueRow } = await sb.from('nd_data').select('payload').eq('id', 'cue').maybeSingle()
   const cueT: any = cueRow?.payload?.days?.[todayStr] || null
   const _hmMin = (v: any) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : -1 }
+  // 오늘 뉴.오(새 근무부터 '오전') 근무자가 진행 가는 뉴스 — 오뉴스 또는 2시뉴스
+  const ohNew = ohIsNew(nd.settings, todayStr), oh = ohPick(cueT, ohNew)
+  // 2시뉴스는 큐시트에서 한 번이라도 찾은 뒤에만 '없음'으로 봄 — 프로그램 이름이 추정(CUE_2)과 다르면 못 찾는 것일 수 있어 설정 시각에 보냄
+  const ohSeen = oh.k === 'newsOh' || Object.values((cueRow?.payload?.days || {}) as Record<string, any>).some((d: any) => d?.news2)
   // 오늘 오뉴스 없음 확정: 오후 1시(한국) 넘어 가져온 큐시트에도 없을 때(그 전엔 아직 안 만들었을 수 있음)
   const _cueAtKst = cueT?.at ? new Date(Date.parse(cueT.at) + 9 * 3600e3) : null
-  const noNewsOh = !!(cueT && !cueT.newsOh && _cueAtKst && (_cueAtKst.toISOString().slice(0, 10) > todayStr || (_cueAtKst.toISOString().slice(0, 10) === todayStr && _cueAtKst.getUTCHours() >= 13)))   // 전날 받아 둔 기록은 확정 아님
+  const noNewsOh = !!(cueT && !oh.t && ohSeen && _cueAtKst && (_cueAtKst.toISOString().slice(0, 10) > todayStr || (_cueAtKst.toISOString().slice(0, 10) === todayStr && _cueAtKst.getUTCHours() >= 13)))   // 전날 받아 둔 기록은 확정 아님
   // 진입 20분 전 ~ 진입 전까지 아직 그 시각으로 안 보냈으면 보냄(크론이 한두 분 빠지거나 시간이 당겨져도 놓치지 않게). 보낸 진입시각은 cue days[오늘].sent 에 남김
   const _sentMk: any = cueT?.sent || {}
   const _man8 = nd?.notices?.[todayStr]?.news8Time
   const n8Use = _man8 && /^\d{1,2}:\d{2}$/.test(_man8) ? String(_man8) : (_hmMin(cueT?.news8) >= 0 ? String(cueT.news8) : '')   // 공지에 직접 넣은 시각이 먼저
-  const n8Min = _hmMin(n8Use), ohMin = _hmMin(cueT?.newsOh)
+  const n8Min = _hmMin(n8Use), ohMin = _hmMin(oh.t)
   const due8 = n8Min >= 0 && curMin >= n8Min - 20 && curMin < n8Min && _sentMk.news8 !== n8Use
-  const dueOh = ohMin >= 0 && curMin >= ohMin - 20 && curMin < ohMin && _sentMk.newsOh !== String(cueT.newsOh)
+  const dueOh = ohMin >= 0 && curMin >= ohMin - 20 && curMin < ohMin && _sentMk[oh.k] !== oh.t
   const leaves = new Set<string>((nd?.newLeaves?.[todayStr]) || [])
 
   // 그날 '평일 틀'인지(앱 js/core.js isWeekdayForm과 같은 규칙): 토·일 아님 + (공휴일 아님 | 특정일 news 'weekday' | 지정 없고 이름에 설·추석 없음)
@@ -715,20 +742,21 @@ Deno.serve(async (req) => {
     const staff = nd?.staff?.find((s: any) => s.id === sub.staff_id)
     const wt = getWorkType(sub.staff_id, staff)
     if (!wt) continue
-    // 뉴.오(뉴스오) 근무자: 그날 근무 알림과 따로 '오뉴스 진행' 알림(알림 제어 'newsohGo', 설정이 없으면 16:30·켜짐).
-    // PC 앱은 제목 '오뉴스 진행'을 보고 화면 테두리 빨간 강조 알림(desktop/alert.js)
+    // 뉴.오(새 근무부터 '오전') 근무자: 그날 근무 알림과 따로 '오뉴스 진행'·'2시뉴스 진행' 알림(알림 제어 'newsohGo'·'news2Go', 설정이 없으면 16:30·13:40, 켜짐).
+    // PC 앱은 제목의 '오뉴스 진행'을 보고 화면 테두리 보라 강조 알림(desktop/alert.js alertKind). 지금 깔린 앱(~1.5.8)은 '2시뉴스 진행'을 모르므로 PC 앱에 보내는 제목에만 '(전 오뉴스 진행)'을 붙임 —
+    // 강조 알림엔 제목이 안 보이고 내용(2시뉴스 …)만 보임
     if (wt === 'newsoh' && pref(sub, 'news')) {
-      const g = (cfg.types || []).find((t: any) => t.key === 'newsohGo') || { enabled: true, time: '16:30' }
-      // 큐시트 오뉴스 시작을 알면 20분 전(dueOh), 오늘 오뉴스가 없으면 안 보냄, 모르면 설정 시각 그 분에
+      const g = ohGoCfg(cfg.types, oh.k)
+      // 큐시트 시작을 알면 20분 전(dueOh), 오늘 없으면 안 보냄, 모르면 설정 시각 그 분에
       const goNow = ohMin >= 0 ? dueOh : (!noNewsOh && curMin === _hmMin(g.time))
       if (g.enabled !== false && goNow) {
         const name = staff?.name || sub.name || ''
         const tmpl = String(g.body || '').trim()
-        const when = ohMin >= 0 ? String(cueT.newsOh) : String(g.time)
-        let bodyText = tmpl ? tmpl.replace(/\{이름\}/g, name).replace(/\{근무\}/g, '오뉴스 진행').replace(/\{시각\}/g, when).replace(/\{진입\}/g, when) : `${name}님, 오뉴스 진행 시간입니다.`
-        if (ohMin >= 0 && !bodyText.includes(String(cueT.newsOh))) bodyText += ` (오뉴스 ${cueT.newsOh} 진입)`
+        const when = ohMin >= 0 ? oh.t : String(g.time)
+        let bodyText = tmpl ? tmpl.replace(/\{이름\}/g, name).replace(/\{근무\}/g, `${oh.label} 진행`).replace(/\{시각\}/g, when).replace(/\{진입\}/g, when) : `${name}님, ${oh.label} 진행 시간입니다.`
+        if (ohMin >= 0 && !bodyText.includes(oh.t)) bodyText += ` (${oh.label} ${oh.t} 진입)`
         try {
-          await deliver(sub, JSON.stringify({ title: '📺 오뉴스 진행 알림', body: bodyText, icon: 'icon-192.png', badge: 'icon-192.png', tag: `newsohgo-${todayStr}-${sub.staff_id}`, data: { url: './' } }))
+          await deliver(sub, JSON.stringify({ title: `📺 ${oh.label} 진행 알림${oh.k === 'news2' && isApp(sub) ? ' (전 오뉴스 진행)' : ''}`, body: bodyText, icon: 'icon-192.png', badge: 'icon-192.png', tag: `newsohgo-${todayStr}-${sub.staff_id}`, data: { url: './' } }))
           sent++
         } catch (e: any) {
           errors++
@@ -778,10 +806,11 @@ Deno.serve(async (req) => {
     if (n8) { if (!due8) continue }
     else if (curMin !== targetMin) continue  // 정확히 그 분에만 발송 (매 분 호출 → 하루 1회, 중복 방지)
 
-    const label = WORK_LABELS[wt] || '근무'
+    const label = wt === 'newsoh' && ohNew ? '오전' : (WORK_LABELS[wt] || '근무')
     const name = staff?.name || sub.name || ''
     // 관리자가 알림 제어 탭에서 편집한 메시지(typeCfg.body) 사용. {이름}/{근무}/{시각} 치환.
-    const tmpl = (typeCfg.body || '').trim()
+    // 뉴.오 → '오전'(12-25): 저장해 둔 알림 글의 '뉴.오'도 새 근무부터 바꿔 보냄
+    const tmpl = wt === 'newsoh' && ohNew ? (typeCfg.body || '').trim().replace(/뉴\s*\.?\s*오(?!전)|뉴스오/g, '오전') : (typeCfg.body || '').trim()
     let bodyText = tmpl
       ? tmpl.replace(/\{이름\}/g, name).replace(/\{근무\}/g, label).replace(/\{시각\}/g, n8 || typeCfg.time || '').replace(/\{진입\}/g, n8 || '')
       : (wt === 'off' ? `${name}님, 오늘은 근무가 없습니다.` : `${name}님, 오늘 ${label}입니다.`)
@@ -812,7 +841,7 @@ Deno.serve(async (req) => {
       p.days = (p.days && typeof p.days === 'object') ? { ...p.days } : {}
       const sm = { ...(p.days[todayStr]?.sent || {}) }
       if (due8) sm.news8 = n8Use
-      if (dueOh) sm.newsOh = String(cueT.newsOh)
+      if (dueOh) sm[oh.k] = oh.t
       if (due15) sm.news15 = n15
       if (dueD8) sm.desk8 = n8Use
       if (dueD15) sm.desk15 = n15

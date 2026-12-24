@@ -53,10 +53,10 @@ function _updateNewsOhGlow(){
   if (_homeDayStr() !== _todayStr()) { els.forEach(el => el.classList.remove('newsoh-glow')); return; }
   const now = new Date();
   const mins = now.getHours()*60 + now.getMinutes();
-  // 큐시트 오뉴스 시각을 알면 진입 1시간 전부터 30분 뒤까지, 오늘 오뉴스가 없으면 끔(js/news-cue.js)
-  const _c = typeof cueDay === 'function' ? cueDay(_todayStr()) : null;
-  const _no = /^\d{2}:\d{2}$/.test((_c && _c.newsOh) || '') ? (+_c.newsOh.slice(0, 2)) * 60 + (+_c.newsOh.slice(3)) : -1;
-  const on = _no >= 0 ? (mins >= _no - 60 && mins < _no + 30) : (typeof cueNoNewsOh === 'function' && cueNoNewsOh(_todayStr())) ? false : (mins >= 16*60 && mins < 17*60+30);   // 기본 16:00 ~ 17:30
+  // 큐시트 오뉴스(새 근무부터 2시뉴스) 시각을 알면 진입 1시간 전부터 30분 뒤까지, 오늘 없으면 끔(js/news-cue.js cueOh)
+  const _o = typeof cueOh === 'function' ? cueOh(_todayStr()) : { k: 'newsOh', t: '' }, _two = _o.k === 'news2';
+  const _no = _o.t ? (+_o.t.slice(0, 2)) * 60 + (+_o.t.slice(3)) : -1;
+  const on = _no >= 0 ? (mins >= _no - 60 && mins < _no + 30) : (typeof cueNoNewsOh === 'function' && cueNoNewsOh(_todayStr())) ? false : _two ? (mins >= 13*60 && mins < 14*60+30) : (mins >= 16*60 && mins < 17*60+30);   // 기본 16:00 ~ 17:30(2시뉴스 13:00 ~ 14:30)
   els.forEach(el => el.classList.toggle('newsoh-glow', on));
 }
 function _bezierEase(x1,y1,x2,y2){
@@ -317,9 +317,9 @@ function renderHome() {
   }
   if (entry) {
     const _n8s=new Set((()=>{const x=nd8jinIds(entry);return [...x.j1,...x.j2];})());   // 근무자 목록에 '8진' 표시(비고 '이름 8진' 포함, 11-17)
-    const _wTag=id=>_n8s.has(id)?'8진':(id===entry.newsOh||id===entry.newsOh2)?'뉴.오':(id===entry.ilgeun||id===entry.ilgeun2)?'일근':'';   // 명단 칩도 역할 꼬리표(11-29: 뉴.오/CG·일/VW 등 복합 근무, 2번째 일근 ilgeun2)
+    const _wTag=id=>_n8s.has(id)?'8진':(id===entry.newsOh||id===entry.newsOh2)?newsOhName(hDs):(id===entry.ilgeun||id===entry.ilgeun2)?'일근':'';   // 명단 칩도 역할 꼬리표(11-29: 뉴.오/CG·일/VW 등 복합 근무, 2번째 일근 ilgeun2)
     const _vwSeen=new Set();
-    const _vwAll=[..._vwLearnerIds(entry,hDs).map(id=>({id,tag:'배우는 중'})),...(entry.vw?.workers||[]).map(id=>({id,tag:_wTag(id)})),..._h8vwIds.map(id=>({id,tag:'8진'})),..._hNoVwIds.map(id=>({id,tag:'뉴.오'})),...(_ilVwAdd?[{id:entry.ilgeun,tag:'일근'}]:[])].filter(x=>x.id&&!_vwSeen.has(x.id)&&(_vwSeen.add(x.id),true)).sort((a,b)=>_byStaffOrder(a.id,b.id));
+    const _vwAll=[..._vwLearnerIds(entry,hDs).map(id=>({id,tag:'배우는 중'})),...(entry.vw?.workers||[]).map(id=>({id,tag:_wTag(id)})),..._h8vwIds.map(id=>({id,tag:'8진'})),..._hNoVwIds.map(id=>({id,tag:newsOhName(hDs)})),...(_ilVwAdd?[{id:entry.ilgeun,tag:'일근'}]:[])].filter(x=>x.id&&!_vwSeen.has(x.id)&&(_vwSeen.add(x.id),true)).sort((a,b)=>_byStaffOrder(a.id,b.id));
     document.getElementById('vw-today-chips').innerHTML=_vwAll.length
       ? _vwAll.map(({id,tag})=>{const s=staffById(id);if(!s)return '';const isDesk=id===entry.vw?.desk;const _t=tag?` <span style="opacity:.55;font-size:9px;font-weight:700;">${tag}</span>`:'';return `<span class="wchip vw">${isDesk?'<span class="desk-star">★</span>':''}${s.name}${_t}</span>`}).join('')
       : '<div class="no-data">근무자 없음</div>';
@@ -329,7 +329,7 @@ function renderHome() {
       ...(entry.cg?.workers||[]).filter(id=>id!==entry.morningDesk).map(id=>({id,isXr:false,tag:_wTag(id)})),
       ...(entry.xr||[]).filter(id=>id!==entry.morningDesk).map(id=>({id,isXr:true,tag:_wTag(id)})),
       ..._h8cgIds.map(id=>({id,isXr:(deptOn(staffById(id),hDs)||'').toLowerCase()==='xr',tag:'8진'})),
-      ..._hNoCgIds.map(id=>({id,isXr:(deptOn(staffById(id),hDs)||'').toLowerCase()==='xr',tag:'뉴.오'})),
+      ..._hNoCgIds.map(id=>({id,isXr:(deptOn(staffById(id),hDs)||'').toLowerCase()==='xr',tag:newsOhName(hDs)})),
       ...(_ilCgAdd?[{id:entry.ilgeun,isXr:(deptOn(staffById(entry.ilgeun),hDs)||'').toLowerCase()==='xr',tag:'일근'}]:[]),
       ..._hPjIds.map(id=>({id,isPj:true,tag:_wTag(id)||'PJ'}))   // 주말·공휴일 PJ 근무 — 인원에 세는 사람은 목록에도(11-28), XR 뒤에 PJ 색. 내려 앉은 '일/데'(ilgeun2) 등 역할이 있으면 역할 꼬리표(11-29)
     ].filter(x=>x.id&&!_cgSeen.has(x.id)&&(_cgSeen.add(x.id),true))
@@ -368,14 +368,15 @@ function renderHome() {
         <div class="dept-ic newsoh">${_mic}</div>
         <div class="dept-nm"><span>${label}</span><b>${nameHtml}</b></div>
         <span class="cue-in noh" data-cue="newsOh" hidden></span>
-        <span class="dept-tag" style="color:#5b5ef0;background:rgba(99,102,241,.14);">뉴오</span>
+        <span class="dept-tag" style="color:#5b5ef0;background:rgba(99,102,241,.14);">${newsOhNew(hDs)?'오전':'뉴오'}</span>
       </div>`;
   const _nohIds = [entry?.newsOh, entry?.newsOh2].filter(Boolean);
+  const _nohNm = _hWord + '의 ' + (newsOhNew(hDs) ? '2시뉴스' : '뉴오');   // 새 근무(1월)부터 오전 근무자가 2시뉴스 진행(12-25)
   let _nohRowsHtml;
   if (_nohIds.length >= 2) {
-    _nohRowsHtml = _nohRow(_hWord+'의 뉴오 ①', staffById(_nohIds[0])?.name || _miss) + _nohRow(_hWord+'의 뉴오 ②', staffById(_nohIds[1])?.name || _miss);
+    _nohRowsHtml = _nohRow(_nohNm+' ①', staffById(_nohIds[0])?.name || _miss) + _nohRow(_nohNm+' ②', staffById(_nohIds[1])?.name || _miss);
   } else {
-    _nohRowsHtml = _nohRow(_hWord+'의 뉴오', _nohIds.length ? (staffById(_nohIds[0])?.name || _miss) : _miss);
+    _nohRowsHtml = _nohRow(_nohNm, _nohIds.length ? (staffById(_nohIds[0])?.name || _miss) : _miss);
   }
   // 조근·일근 줄(오늘 카드·내일 카드 공용). 근무표 칸 그대로(_homeJogeunIds·_homeRoleIds)라 휴일·아무 요일에 생긴 것도 보임
   const _icJo = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 18a5 5 0 0 0-10 0"/><line x1="12" y1="3" x2="12" y2="9"/><line x1="4.2" y1="10.2" x2="5.6" y2="11.6"/><line x1="2" y1="18" x2="4" y2="18"/><line x1="20" y1="18" x2="22" y2="18"/><line x1="18.4" y1="11.6" x2="19.8" y2="10.2"/><line x1="22" y1="21.5" x2="2" y2="21.5"/><polyline points="9 6 12 3 15 6"/></svg>';   // 해 뜨는 모양

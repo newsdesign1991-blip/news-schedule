@@ -13,7 +13,7 @@ function _hwTime(role, e, sid){
   if(role==='당직') return '21:00–24:00 (다음날 10:00까지)';
   if(role==='조근') return '04:00–13:00';
   if(role==='일근') return '10:00–21:00';
-  if(/^뉴\.오/.test(role)) return '11:00–21:00';
+  if(/^(뉴\.오|오전2?$)/.test(role)) return '11:00–21:00';
   if(e&&(e.morningDesk===sid||e.satMorning===sid)) return '09:00–18:00';
   return '12:00–21:00';
 }

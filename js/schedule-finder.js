@@ -12,8 +12,8 @@ function _getPersonRoles(entry, sid, ds) {   // ds 있으면 조근 부서 기�
   if ((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') roles.push({label:'CG 근무',bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
   if (entry.cg?.desk8===sid||entry.cg?.desk===sid) roles.push({label:_DL(ds).c8[0],short:_DL(ds).c8[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
   if (entry.cg?.desk5===sid) roles.push({label:_DL(ds).c5[0],short:_DL(ds).c5[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
-  if (entry.newsOh===sid) roles.push({label:'뉴.오',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
-  if (entry.newsOh2===sid) roles.push({label:'뉴.오2',bg:'#f3ddc0',color:'#b07d4a',border:'#d9b483'});
+  if (entry.newsOh===sid) roles.push({label:newsOhName(ds),bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
+  if (entry.newsOh2===sid) roles.push({label:newsOhName(ds,2),bg:'#f3ddc0',color:'#b07d4a',border:'#d9b483'});
   if (entry.weekend8jin===sid) roles.push({label:'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
   if (entry.weekday8jin===sid) roles.push({label:'평일 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
   if (entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&ndNote8jin(entry).j1.includes(sid)) roles.push({label:isWeekdayForm(ds)?'평일 8진':'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 비고 '이름 8진'(11-17)
@@ -257,8 +257,8 @@ function renderMySchedule() {
     if ((entry.cg?.workers||[]).includes(sid)&&_o!=='cg') roles.push({label:'CG 근무',bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
     if (entry.cg?.desk8===sid||entry.cg?.desk===sid) roles.push({label:_DL(ds).c8[0],short:_DL(ds).c8[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
     if (entry.cg?.desk5===sid) roles.push({label:_DL(ds).c5[0],short:_DL(ds).c5[1],bg:'var(--cg-bg)',color:'var(--cg-light)',border:'var(--cg)'});
-    if (entry.newsOh===sid) roles.push({label:'뉴.오',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
-    if (entry.newsOh2===sid) roles.push({label:'뉴.오2',bg:'#f3ddc0',color:'#b07d4a',border:'#d9b483'});
+    if (entry.newsOh===sid) roles.push({label:newsOhName(ds),bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
+    if (entry.newsOh2===sid) roles.push({label:newsOhName(ds,2),bg:'#f3ddc0',color:'#b07d4a',border:'#d9b483'});
     if (entry.weekend8jin===sid) roles.push({label:'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
     if (entry.weekday8jin===sid) roles.push({label:'평일 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});
     if (entry.weekend8jin!==sid&&entry.weekday8jin!==sid&&ndNote8jin(entry).j1.includes(sid)) roles.push({label:isWeekdayForm(ds)?'평일 8진':'주말 8진',bg:'#ede9fe',color:'#6366f1',border:'#c4b5fd'});   // 비고 '이름 8진'(11-17)
