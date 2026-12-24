@@ -156,12 +156,12 @@ function renderWorkshopTable() {
 
   function empFirst(arr){return [...arr].sort((a,b)=>(a.employmentType==='freelancer'?1:0)-(b.employmentType==='freelancer'?1:0));}
   const _gs = dept => empFirst(getStaff(dept, wsRangeStart).filter(s=>_freelancerActiveInRange(s,dates)));
-  const vwStaff=_gs('VW'),cgStaff=_gs('CG');
+  const vwStaff=deskFirst(_gs('VW'),wsRangeStart),cgStaff=_gs('CG');   // 주데스크 = 맨 앞(12-24)
   const projectStaff=_gs('PROJECT'),sportsStaff=_gs('SPORTS');
   const xrStaff=_gs('XR'),jogeunStaff=_gs('조근');
   const vwCols=vwStaff.map(s=>({...s,_dept:'vw'}));
   const jogeunCols=jogeunStaff.map(s=>({...s,_dept:'jogeun'}));
-  const cgCols=[...cgXrCols(cgStaff,xrStaff),...projectStaff.map(s=>({...s,_dept:'project'})),...sportsStaff.map(s=>({...s,_dept:'sports'}))];
+  const cgCols=[...cgXrCols(cgStaff,xrStaff,wsRangeStart),...projectStaff.map(s=>({...s,_dept:'project'})),...sportsStaff.map(s=>({...s,_dept:'sports'}))];
   const allCols=[...vwCols,...jogeunCols,...cgCols];
 
   let weekdaysInMonth=0;

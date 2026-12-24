@@ -254,6 +254,7 @@ function deptOn(s, ds) {
 }
 // 데스크 순위 예약(12-20 사용자: 다음 달부터 데스크가 바뀌면 직원 관리에서 미리 예약 → 작성소가 그 달부터 바뀐 채로).
 // deptSchedule 항목에 desk(0 = 데스크 안 함, 1~5 = 순위)를 같이 적음. 날짜가 된 예약은 _deptApplyDue 가 s.deskPriority(지금 순위)로 옮기고 desk 를 지움 → 손으로 고친 지금 순위를 안 덮음.
+// 옮길 때 그 전 순위는 was 로 남김(12-24) → 지난 날짜는 그때 순위(지난 표의 열 순서가 안 바뀌게)
 function deskOn(s, ds) {
   if (!s) return undefined;
   const hist = s.deptSchedule;
@@ -261,9 +262,15 @@ function deskOn(s, ds) {
     let best = null;
     for (const h of hist) { if (h && h.start && h.desk != null && h.start <= ds && (!best || h.start > best.start)) best = h; }
     if (best) return best.desk || null;
+    for (const h of hist) { if (h && h.start && h.was != null && h.start > ds && (!best || h.start < best.start)) best = h; }
+    if (best) return best.was || null;
   }
   return s.deskPriority;
 }
+// 표에서 제 부서 맨 앞에 서는 사람 = 그날 주데스크(1번). 12-24 사용자: 1월부터 VW데스크가 되는 사람이 VW 맨 앞으로 와야 함(그 전엔 data.staff 순서라 CG에서 옮겨 오면 맨 뒤)
+//   근무표·작성소·휴가 신청 표가 같이 씀(VW = deskFirst, CG = cgXrCols). ds = 그 표의 첫날(부서와 같은 기준)
+function deskLead(s, ds) { return !!ds && !!s && s.employmentType !== 'freelancer' && deskOn(s, ds) === 1; }
+function deskFirst(arr, ds) { return [...arr].sort((a, b) => deskLead(b, ds) - deskLead(a, ds)); }
 // 데스크 이름(12-21 사용자: 8데스 → 8데A, 5데스 → 8데B 도 다음 근무 기간부터) — 지난(배포한) 근무표는 옛 이름 그대로. 데이터 키(desk8·desk5)·색은 같음.
 //  바뀌는 날 = settings.deskNameFrom(새 기간을 처음 배포할 때 그 시작일로 고정 — publish.js), 그 전엔 배포한 기간 끝 다음 날(= 작성소 초안부터 새 이름)
 function deskNameFrom() {
@@ -285,7 +292,7 @@ function _deptApplyDue(d) {
   ((d && d.staff) || []).forEach(s => {
     const h = s && s.deptSchedule; if (!Array.isArray(h) || !h.length) return;
     h.filter(x => x && x.desk != null && x.start && x.start <= t).sort((a, b) => a.start < b.start ? -1 : 1)
-      .forEach(x => { if ((s.deskPriority || null) !== (x.desk || null)) moved++; s.deskPriority = x.desk || null; delete x.desk; });   // 날짜가 된 데스크 예약 → 지금 순위
+      .forEach(x => { if ((s.deskPriority || null) !== (x.desk || null)) moved++; x.was = s.deskPriority || 0; s.deskPriority = x.desk || null; delete x.desk; });   // 날짜가 된 데스크 예약 → 지금 순위
     const cur = deptOn(s, t); if (!cur || cur === s.dept) return;
     if (!h.some(x => x && x.start === '0000-01-01')) h.unshift({ start: '0000-01-01', dept: s.dept });
     s.dept = cur; moved++;
@@ -316,19 +323,19 @@ function nd8jinIds(entry) {
   return { j1: [...new Set([entry?.weekend8jin, entry?.weekday8jin, ...n.j1].filter(Boolean))], j2: [...new Set([entry?.weekend8jin2, entry?.weekday8jin2, ...n.j2].filter(Boolean))] };
 }
 // 표의 CG 묶음(11-04 사용자): XR을 따로 빼지 않고 CG 줄 안에 섞음 — XR은 _dept 'xr'(칸 계산·이름 색)
-//   CG 사람은 원래 순서(직원 먼저, data.staff 순서) 그대로. XR 사람은 건제 순서(js/staff.js STAFF_ORG_ORDER)에서 바로 앞 사람 중 표에 있는 사람 뒤에
+//   CG 사람은 주데스크(그날 1번, deskLead) → 원래 순서(직원 먼저, data.staff 순서) 그대로. XR 사람은 건제 순서(js/staff.js STAFF_ORG_ORDER)에서 바로 앞 사람 중 표에 있는 사람 뒤에
 //   (예: 김한길 = 박천웅 뒤, 전유근 = 김민영 뒤 — data.staff 순서로 넣으면 전유근이 한흥수 뒤로 가서 '이상함', 사용자). 건제에 없으면 data.staff 순서 자리
 //   근무표(renderTable)·작성소(renderWorkshopTable)·휴가 신청 표가 같이 씀
-function cgXrCols(cgStaff, xrStaff) {
+function cgXrCols(cgStaff, xrStaff, ds) {
   const ix = new Map(data.staff.map((s, i) => [s.id, i])), fl = s => s.employmentType === 'freelancer' ? 1 : 0;
   const org = typeof STAFF_ORG_ORDER !== 'undefined' ? STAFF_ORG_ORDER : [], ok = s => org.indexOf(String(s.name || '').trim());
-  const out = [...cgStaff].sort((a, b) => (fl(a) - fl(b)) || (ix.get(a.id) - ix.get(b.id))).map(s => ({ ...s, _dept: 'cg' }));
+  const out = [...cgStaff].sort((a, b) => (deskLead(b, ds) - deskLead(a, ds)) || (fl(a) - fl(b)) || (ix.get(a.id) - ix.get(b.id))).map(s => ({ ...s, _dept: 'cg' }));
   [...xrStaff].sort((a, b) => ((ok(a) < 0) - (ok(b) < 0)) || (ok(a) - ok(b)) || (ix.get(a.id) - ix.get(b.id))).forEach(x => {
     const X = { ...x, _dept: 'xr' }, k = ok(x);
     let at = -1;
     for (let j = k - 1; j >= 0 && at < 0; j--) at = out.findIndex(p => String(p.name || '').trim() === org[j]);
     if (at >= 0) { out.splice(at + 1, 0, X); return; }
-    at = out.findIndex(p => fl(p) > fl(x) || (fl(p) === fl(x) && ix.get(p.id) > ix.get(x.id)));
+    at = out.findIndex(p => !deskLead(p, ds) && (fl(p) > fl(x) || (fl(p) === fl(x) && ix.get(p.id) > ix.get(x.id))));
     out.splice(at < 0 ? out.length : at, 0, X);
   });
   return out;

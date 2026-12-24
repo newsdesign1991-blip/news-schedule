@@ -55,7 +55,7 @@ function openStaffModal(id) {
     _setModalTag(el, on);
   });
   _wlStaffModalRefresh(p.id);
-  _modalDeptSched = Array.isArray(p.deptSchedule) ? p.deptSchedule.map(h=>Object.assign({start:h.start,dept:h.dept}, h.desk!=null?{desk:h.desk}:{})) : [];
+  _modalDeptSched = Array.isArray(p.deptSchedule) ? p.deptSchedule.map(h=>Object.assign({start:h.start,dept:h.dept}, h.desk!=null?{desk:h.desk}:{}, h.was!=null?{was:h.was}:{})) : [];
   { const _sd=document.getElementById('modal-deptsched-dept'), _sk=document.getElementById('modal-deptsched-desk'); if(_sd) _sd.value=p.dept==='팀장'?'VW':p.dept; if(_sk) _sk.value=''; }   // 데스크만 바꾸는 예약이 쉽게: 부서 칸은 지금 부서로
   _renderDeptSched();
   ov.querySelectorAll('details.sm-fold').forEach(d=>{ d.open=false; });   // 계약·파견·수습·부서 이동 예약은 접어서 열기(필요할 때만 펼침)
@@ -124,7 +124,7 @@ function saveStaffModal() {
   p.probationEnd   = ov.querySelector('#modal-probation-end').value||null;
   Object.assign(p, tags);
   if (p.dept === '팀장') _ndLeadClear(p);   // 팀장 = 근무표 밖(로그인만) — 근무 생성에 안 들어가게
-  const _ds=_modalDeptSched.filter(h=>h.start&&h.dept).map(h=>{ const x={start:h.start,dept:h.dept}; if(h.desk!=null&&p.employmentType!=='freelancer'&&h.start!=='0000-01-01') x.desk=h.desk; return x; }).sort((a,b)=>a.start<b.start?-1:1);   // 직원B는 데스크 없음
+  const _ds=_modalDeptSched.filter(h=>h.start&&h.dept).map(h=>{ const x={start:h.start,dept:h.dept}; if(h.desk!=null&&p.employmentType!=='freelancer'&&h.start!=='0000-01-01') x.desk=h.desk; if(h.was!=null) x.was=h.was; return x; }).sort((a,b)=>a.start<b.start?-1:1);   // 직원B는 데스크 없음
   if(_ds.length) p.deptSchedule=_ds; else delete p.deptSchedule;
   const _moved = _deptMoveLists(p, _old), _to = String(deptOn(p, _todayStr())||'').toUpperCase();
   saveData(data); renderStaffTable(); closeStaffModal(); toast(_moved ? `저장됨 · 오늘부터 근무 ${_moved}일을 ${_to} 근무로 옮겼어요` : '저장됨','success');

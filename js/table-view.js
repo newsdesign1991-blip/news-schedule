@@ -722,7 +722,7 @@ function renderTable() {
   // 직원 먼저, 프리랜서 나중 (드래그 순서 내에서 stable sort)
   function empFirst(arr){ return [...arr].sort((a,b)=>(a.employmentType==='freelancer'?1:0)-(b.employmentType==='freelancer'?1:0)); }
   const _gs = dept => empFirst(getStaff(dept, tableRangeStart).filter(s=>_freelancerActiveInRange(s,dates)));
-  const vwStaff=_gs('VW'), cgStaff=_gs('CG');
+  const vwStaff=deskFirst(_gs('VW'),tableRangeStart), cgStaff=_gs('CG');   // 주데스크 = 맨 앞(12-24)
   const projectStaff=_gs('PROJECT'), sportsStaff=_gs('SPORTS');
   const xrStaff=_gs('XR');
   const jogeunStaff=_gs('조근');
@@ -730,7 +730,7 @@ function renderTable() {
   const vwCols=vwStaff.map(s=>({...s,_dept:'vw'}));
   const jogeunCols=jogeunStaff.map(s=>({...s,_dept:'jogeun'}));
   const cgCols=[
-    ...cgXrCols(cgStaff,xrStaff),   // XR은 CG 원래 자리에(이름만 XR 색, 11-04)
+    ...cgXrCols(cgStaff,xrStaff,tableRangeStart),   // XR은 CG 원래 자리에(이름만 XR 색, 11-04)
     ...projectStaff.map(s=>({...s,_dept:'project'})),
     ...sportsStaff.map(s=>({...s,_dept:'sports'}))
   ];

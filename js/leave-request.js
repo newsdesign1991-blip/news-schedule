@@ -184,8 +184,9 @@ function renderLeaveReqView() {
     const cols=[];
     const _mem=dept=>data.staff.filter(s=>deptOn(s,rs)===dept&&s.active!==false&&_freelancerActiveInRange(s,dates));
     DEPT_ORDER.forEach(dept=>{
-      if(dept==='CG'){ cgXrCols(_mem('CG'),_mem('XR')).forEach(s=>cols.push({...s,_dept:s._dept==='xr'?'XR':'CG',_grp:'CG'})); return; }
-      _mem(dept).sort((a,b)=>(a.employmentType==='freelancer'?1:0)-(b.employmentType==='freelancer'?1:0)).forEach(s=>cols.push({...s,_dept:dept,_grp:dept}));
+      if(dept==='CG'){ cgXrCols(_mem('CG'),_mem('XR'),rs).forEach(s=>cols.push({...s,_dept:s._dept==='xr'?'XR':'CG',_grp:'CG'})); return; }
+      const _ms=_mem(dept).sort((a,b)=>(a.employmentType==='freelancer'?1:0)-(b.employmentType==='freelancer'?1:0));
+      (dept==='VW'?deskFirst(_ms,rs):_ms).forEach(s=>cols.push({...s,_dept:dept,_grp:dept}));   // VW 주데스크 = 맨 앞(12-24)
     });
     const notes=lr.notes||{};
 
