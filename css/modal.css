@@ -343,7 +343,7 @@ html.nd-app #nd-titlebar .nd-alarm-btn:hover { background:var(--surface2); }
 :root{--lr-blk-bg:#e8eaee;--lr-blk-bd:#d9dce2;--lr-blk-fg:#9aa1ad}
 [data-theme="dark"]{--lr-blk-bg:#2b2d31;--lr-blk-bd:#3a3d43;--lr-blk-fg:#7b818c}
 .excel-table.lreq-table tbody tr.lr-blk td{opacity:.28}
-.excel-table.lreq-table tbody tr.lr-blk td.lr-blk-c{cursor:not-allowed}
+.excel-table.lreq-table tbody tr.lr-blk td.lr-blk-c{cursor:not-allowed}.excel-table.lreq-table tbody tr.lr-blk td.lr-blk-c[data-sid]{cursor:pointer}
 .excel-table.lreq-table tbody tr.lr-blk td.lr-note:focus-within{opacity:1}
 .lreq-table tr.lr-blk{--bk-bg:var(--surface2);--bk-bd:var(--border)}.lreq-table tr.lr-blk.weekend{--bk-bg:#bcd2f0;--bk-bd:#9bbae6}[data-theme="dark"] .lreq-table tr.lr-blk.weekend{--bk-bg:#363d4d;--bk-bd:#464f63}
 .lreq-table tr.lr-blk td{--bk-fg:var(--text)}.lreq-table tr.lr-blk td.sun{--bk-fg:#6f59a3}.lreq-table tr.lr-blk td.sat{--bk-fg:#6366f1}[data-theme="dark"] .lreq-table tr.lr-blk td.sun{--bk-fg:#b39ddb}[data-theme="dark"] .lreq-table tr.lr-blk td.sat{--bk-fg:#8ea2ff}

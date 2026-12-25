@@ -225,7 +225,7 @@ function renderLeaveReqView() {
       tb+=`<td class="dow-td ${dowCls}">${DOW_KR[dow]}</td>`;
       cols.forEach(s=>{
         const hasLeave=(entries[dateStr]||[]).includes(s.id), fl=hasLeave&&flags[s.id];   // 6번째 이후·데스크 공백 = 주황
-        if(blk){ tb+=`<td class="lr-blk-c"${hasLeave?' style="background:#FFE0B2;color:#c79a5e;font-weight:700;"':''}>${hasLeave?'신휴가':'<span class="cell-off">-</span>'}</td>`; return; }   // 신청 안 받는 날 = 원래 칸이 투명해진 모습(css), data-sid 없음 → 눌러도 창이 안 열림
+        if(blk){ tb+=`<td class="lr-blk-c"${isAdmin?` data-sid="${s.id}"`:''}${hasLeave?' style="background:#FFE0B2;color:#c79a5e;font-weight:700;"':''}>${hasLeave?'신휴가':'<span class="cell-off">-</span>'}</td>`; return; }   // 신청 안 받는 날 = 원래 칸이 투명해진 모습(css), 직원은 data-sid 없음 → 눌러도 창이 안 열림, 관리자는 열림(12-25 사용자: 관리자는 넣을 수 있게)
         if(hasLeave&&_lrNoCount(s.id,dateStr)){ tb+=`<td data-sid="${s.id}" class="lr-nc" style="cursor:pointer;" title="근무 인원에 안 드는 부서 — 휴가 인원에 안 셈">신휴가</td>`; return; }   // PROJECT·SPORTS = 연한 초록
         const bg=fl?'#FCA08A':hasLeave?'#FFE0B2':'';   // 몰린 날 신청 = 붉은 주황(10-17 '약간 더 빨갛게')
         const color=fl?'#9f1d10':hasLeave?'#c79a5e':'';
