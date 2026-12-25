@@ -338,3 +338,56 @@ html.nd-app #nd-titlebar .nd-alarm-btn:hover { background:var(--surface2); }
 .lr-hol-chip { flex:none; height:28px; padding:0 11px; border-radius:999px; border:1px solid rgba(229,72,77,.3); background:rgba(229,72,77,.07); color:#d23f35; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap; }
 .lr-hol-chip:hover { background:rgba(229,72,77,.13); }
 [data-theme="dark"] .lr-hol-chip { color:#fca5a5; }
+/* 휴가 신청 안 받는 날(12-25): 회색을 칠하지 않고 원래 줄이 그대로 투명해진 모습(사용자 '덧칠한 느낌' 싫어함), 안 눌림.
+   날짜·요일은 가로로 밀 때 붙어 있는 칸 → 진짜 투명도면 뒤 칸이 비쳐서, 원래 색을 페이지 배경과 섞어 같은 모습으로 */
+:root{--lr-blk-bg:#e8eaee;--lr-blk-bd:#d9dce2;--lr-blk-fg:#9aa1ad}
+[data-theme="dark"]{--lr-blk-bg:#2b2d31;--lr-blk-bd:#3a3d43;--lr-blk-fg:#7b818c}
+.excel-table.lreq-table tbody tr.lr-blk td{opacity:.28}
+.excel-table.lreq-table tbody tr.lr-blk td.lr-blk-c{cursor:not-allowed}
+.excel-table.lreq-table tbody tr.lr-blk td.lr-note:focus-within{opacity:1}
+.lreq-table tr.lr-blk{--bk-bg:var(--surface2);--bk-bd:var(--border)}.lreq-table tr.lr-blk.weekend{--bk-bg:#bcd2f0;--bk-bd:#9bbae6}[data-theme="dark"] .lreq-table tr.lr-blk.weekend{--bk-bg:#363d4d;--bk-bd:#464f63}
+.lreq-table tr.lr-blk td{--bk-fg:var(--text)}.lreq-table tr.lr-blk td.sun{--bk-fg:#6f59a3}.lreq-table tr.lr-blk td.sat{--bk-fg:#6366f1}[data-theme="dark"] .lreq-table tr.lr-blk td.sun{--bk-fg:#b39ddb}[data-theme="dark"] .lreq-table tr.lr-blk td.sat{--bk-fg:#8ea2ff}
+.excel-table.lreq-table tbody tr.lr-blk td.date-td,.excel-table.lreq-table tbody tr.lr-blk td.dow-td,[data-theme="dark"] .excel-table.lreq-table tbody tr.lr-blk td.date-td,[data-theme="dark"] .excel-table.lreq-table tbody tr.lr-blk td.dow-td{opacity:1;background:color-mix(in srgb,var(--bk-bg) 28%,var(--bg));border-color:color-mix(in srgb,var(--bk-bd) 28%,var(--bg));color:color-mix(in srgb,var(--bk-fg) 28%,var(--bg))}
+.lr-day.blk{opacity:.42}
+.lr-day.blk:disabled{pointer-events:none;cursor:default}
+.lr-day.blk b,.lr-day.blk.on b{background:none;color:var(--lr-blk-fg);font-weight:500;box-shadow:none}   /* 동그라미·취소선 없이 숫자만 흐리게(12-25 사용자) */
+.lr-day.blk.on{opacity:.7}.lr-day.blk.on b{color:#b07a33;font-weight:800}   /* 막기 전에 넣은 내 신휴가 = 금색 숫자 */
+[data-theme="dark"] .lr-day.blk:not(.on){opacity:.55}[data-theme="dark"] .lr-day.blk.on b{color:#dcae6c}
+.lr-cal-legend .lg-blk{margin-right:5px;font-style:normal;font-weight:600;color:var(--lr-blk-fg);opacity:.6}
+#lr-popup-overlay tr.lr-blk-tr td{opacity:.32}
+/* 관리자 카드의 '신청 안 받는 날' 줄 */
+.lr-blk-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:13px;border-top:1px solid var(--border)}
+.lr-blk-lb{font-size:12.5px;font-weight:800;color:var(--text);margin-right:2px}
+.lr-blk-chip{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;background:var(--lr-blk-bg);border:1px solid var(--lr-blk-bd);color:var(--text);font-size:12.5px;font-weight:700;white-space:nowrap}
+.lr-blk-chip small{font-size:11.5px;font-weight:700;color:var(--muted)}
+.lr-blk-none{font-size:12.5px;font-weight:600;color:var(--muted)}
+.lr-blk-bar .lr-blk-btn{height:36px;padding:0 14px;font-size:12.5px;margin-left:auto}
+/* 신청 안 받는 날 정하기 창 */
+.lr-blk-modal .modal-header{margin:0;background:rgba(49,130,246,.1)}
+[data-theme="dark"] .lr-blk-modal .modal-header{background:rgba(96,165,250,.14)}
+.lr-blk-t{font-size:17px;font-weight:800;color:var(--text)}
+.lr-blk-sub{margin-top:3px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.lr-blk-modal .ndc{display:block}   /* 이 창은 휴대폰에서도 달력으로 고름 */
+.lr-blk-modal .ndc .ndc-day.is-blk:not(.is-sel){color:var(--lr-blk-fg);opacity:.42;box-shadow:none}
+.lr-blk-hd{margin:14px 2px 8px;font-size:13.5px;font-weight:800;color:var(--text)}
+.lr-blk-hd b{color:#2f77f6}
+.lr-blk-list{display:flex;flex-direction:column;gap:8px}
+.lr-blk-row{display:flex;align-items:center;gap:10px;padding:11px 10px 11px 14px;border-radius:14px;background:var(--surface2);border:1px solid var(--border)}
+.lr-blk-row>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lr-blk-row b{font-size:13.5px;font-weight:800;color:var(--text)}
+.lr-blk-row span{font-size:12px;font-weight:600;line-height:1.45;color:var(--muted)}
+.lr-blk-row.draft{border-color:rgba(49,130,246,.45);background:rgba(49,130,246,.07)}
+.lr-blk-row .lr-blk-x{flex:none;width:32px;height:32px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
+.lr-blk-row .lr-blk-one{flex:none;height:32px;padding:0 13px;border:0;border-radius:10px;background:linear-gradient(135deg,#4a94ff,#2f77f6);color:#fff;font:inherit;font-size:12.5px;font-weight:800;cursor:pointer}
+@media(hover:hover){.lr-blk-row .lr-blk-x:hover{background:rgba(229,72,77,.1);color:#e5484d}}
+.lr-blk-empty{padding:26px 10px;border-radius:14px;border:1px dashed var(--border);text-align:center;font-size:12.5px;line-height:1.7;color:var(--muted)}
+.lr-blk-empty.more{padding:12px 10px}
+.lr-blk-modal .nd-toolbar-error:empty{display:none}
+[data-theme="dark"] .lr-blk-modal .lr-blk-no{background:var(--surface2);color:var(--text)}
+@media(min-width:1001px){
+  .nd-toolbar-calendar.lr-blk-modal>.nd-pop{width:min(780px,calc(100vw - 48px))}
+  .nd-toolbar-calendar.lr-blk-modal.two>.nd-pop{width:min(1080px,calc(100vw - 48px))}
+  .lr-blk-cols{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:start}
+  .lr-blk-hd{margin-top:6px}
+}
+@media(max-width:520px){.lr-blk-bar .lr-blk-btn{margin-left:0;width:100%}}

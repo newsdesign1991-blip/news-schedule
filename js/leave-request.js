@@ -125,7 +125,7 @@ function renderLeaveReqView() {
         <button type="button" class="lr-adm-btn ${isOpen?'close':'open'}" onclick="toggleLeaveReq()">${isOpen?LR_IC_STOP+'CLOSE':LR_IC_PLAY+'OPEN'}</button>
         <button type="button" class="lr-adm-btn ghost" onclick="importLeaveReq()">${LR_IC_IMPORT}근무표로 가져오기</button>
         ${isOpen?`<button type="button" class="lr-adm-btn soft" onclick="sendLeaveReqNotice()">${LR_IC_BELL}신청 알림 보내기</button>`:''}
-      </div>
+      </div>${rs&&re?_lrBlkBar(lr,rs,re):''}
     </div>`;
   }
 
@@ -219,12 +219,13 @@ function renderLeaveReqView() {
       const isWE=dow===0||dow===6;
       const isHoli=!!(data.holidays&&data.holidays[dateStr]);
       const dowCls=dow===0?'sun':dow===6?'sat':'';
-      const dayCount=_lrCountList(dateStr).length, flags=_lrFlags(dateStr), full=dayCount>LR_OVER;   // 근무 인원(PROJECT·SPORTS 뺌) 휴가가 5명 넘으면 줄 빨강(11-04)
-      tb+=`<tr class="${isWE||isHoli?'weekend':''} ${dateStr===todayStr?'today-row':''}${full?' lr-full':''}"${full?` title="휴가 ${dayCount}명 — ${LR_OVER}명 넘음"`:''}>`;
+      const dayCount=_lrCountList(dateStr).length, flags=_lrFlags(dateStr), blk=_lrBlocked(dateStr,lr), full=!blk&&dayCount>LR_OVER;   // 근무 인원(PROJECT·SPORTS 뺌) 휴가가 5명 넘으면 줄 빨강(11-04)
+      tb+=`<tr class="${isWE||isHoli?'weekend':''} ${dateStr===todayStr?'today-row':''}${full?' lr-full':''}${blk?' lr-blk':''}"${full?` title="휴가 ${dayCount}명 — ${LR_OVER}명 넘음"`:blk?' title="휴가 신청을 받지 않는 날"':''}>`;
       tb+=`<td class="date-td">${dt.getMonth()+1}/${dt.getDate()}</td>`;
       tb+=`<td class="dow-td ${dowCls}">${DOW_KR[dow]}</td>`;
       cols.forEach(s=>{
         const hasLeave=(entries[dateStr]||[]).includes(s.id), fl=hasLeave&&flags[s.id];   // 6번째 이후·데스크 공백 = 주황
+        if(blk){ tb+=`<td class="lr-blk-c"${hasLeave?' style="background:#FFE0B2;color:#c79a5e;font-weight:700;"':''}>${hasLeave?'신휴가':'<span class="cell-off">-</span>'}</td>`; return; }   // 신청 안 받는 날 = 원래 칸이 투명해진 모습(css), data-sid 없음 → 눌러도 창이 안 열림
         if(hasLeave&&_lrNoCount(s.id,dateStr)){ tb+=`<td data-sid="${s.id}" class="lr-nc" style="cursor:pointer;" title="근무 인원에 안 드는 부서 — 휴가 인원에 안 셈">신휴가</td>`; return; }   // PROJECT·SPORTS = 연한 초록
         const bg=fl?'#FCA08A':hasLeave?'#FFE0B2':'';   // 몰린 날 신청 = 붉은 주황(10-17 '약간 더 빨갛게')
         const color=fl?'#9f1d10':hasLeave?'#c79a5e':'';
@@ -233,7 +234,9 @@ function renderLeaveReqView() {
         const st=bg?`background:${bg};color:${color};font-weight:${fw};`:(color?`color:${color};`:'');
         tb+=`<td data-sid="${s.id}" style="cursor:pointer;${st}"${fl?` title="${fl==='desk'?'데스크가 모자라게 되는 신청':'6번째 이후 신청'}"`:''}>${text}</td>`;
       });
-      if(dayCount>=4){
+      if(blk){
+        tb+=`<td class="lr-blk-c" style="font-size:10px;white-space:nowrap;">${dayCount?dayCount+'명':'안 받음'}</td>`;
+      } else if(dayCount>=4){
         tb+=`<td style="color:#dc2626;font-weight:800;font-size:10px;white-space:nowrap;background:#fef2f2;border:1px solid #fca5a5;text-align:center;">⚠ ${dayCount}명</td>`;
       } else {
         tb+=`<td style="color:var(--muted);font-size:10px;text-align:center;">${dayCount||''}</td>`;
@@ -293,6 +296,11 @@ function _lrRowsHtml(staffId){
     const _todayTr=dateStr===todayStr?' style="background:var(--pop-today-bg);"':'';
     const hasLeave=(entries[dateStr]||[]).includes(staffId);
     const dayCount=_lrCountList(dateStr).length;   // PROJECT·SPORTS 뺌(11-04)
+    if(_lrBlocked(dateStr,lr)){   // 신청 안 받는 날(12-25): 회색 — 직원은 못 누름, 관리자는 한 번 묻고 넣음
+      const bt='color:inherit;';
+      rows+=`<tr class="lr-blk-tr"><td style="${base}${bt}padding:0 8px;font-weight:700;">${dt.getMonth()+1}/${dt.getDate()}</td><td style="${base}${bt}${dowColor}padding:0 6px;">${DOW_KR[dow]}</td><td ${isAdmin?`onclick="lrPopupCellClick('${staffId}','${dateStr}')" style="cursor:pointer;${base}${bt}"`:`style="${base}${bt}"`}>${hasLeave?'신휴가 · ':''}신청 안 받음</td><td style="${base}${bt}padding:0 8px;">${dayCount?dayCount+'명':''}</td></tr>`;
+      return;
+    }
     const over=dayCount>=4;
     if(dayCount>LR_OVER) base+='background:var(--lr-full-bg);';   // 5명 넘은 날 = 빨강
     const leaveBg=hasLeave?'background:#FFE0B2;color:#c79a5e;font-weight:700;':'';
@@ -351,12 +359,17 @@ function _lrCalHtml(staffId){
   }
   const [y,m]=_lrCalYM, k=y*12+m, lead=new Date(y,m-1,1).getDay(), days=new Date(y,m,0).getDate();
   const chev=d=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7'}"/></svg>`;
-  let cells='<span></span>'.repeat(lead), mine=0;
+  let cells='<span></span>'.repeat(lead), mine=0, anyBlk=false;
   for(let d=1; d<=days; d++){
     const ds=toDateStr(y,m,d), inR=ds>=rs&&ds<=re, dow=(lead+d-1)%7;
     const list=entries[ds]||[], on=list.includes(staffId), cnt=_lrCountList(ds).length;   // 숫자 = 근무 인원 휴가(PROJECT·SPORTS 뺌)
     if(on && inR) mine++;
     const holi=!!(data.holidays&&data.holidays[ds]);
+    if(inR && _lrBlocked(ds,lr)){   // 신청 안 받는 날(12-25): 회색·반투명 — 직원은 아예 안 눌림(disabled), 관리자는 한 번 묻고 넣음
+      anyBlk=true;
+      cells+=`<button type="button" data-f="d:${ds}" class="lr-day blk${on?' on':''}"${isAdmin?` onclick="lrPopupCellClick('${staffId}','${ds}')"`:' disabled'} aria-label="${m}월 ${d}일 신청 안 받는 날${on?' · 신휴가 신청됨':''}"><b>${d}</b><i>${cnt||''}</i></button>`;
+      continue;
+    }
     const cls='lr-day'+(on?' on':'')+(ds===todayStr?' today':'')+(dow===0||holi?' sun':dow===6?' sat':'')+(cnt>=4?' over':'')+(cnt>LR_OVER?' full':'');   // 5명 넘은 날 = 빨간 상자(11-04)
     const lbl=`${m}월 ${d}일${on?' 신휴가 신청됨':''}${cnt?' · 신청 '+cnt+'명':''}`;
     cells += inR
@@ -380,12 +393,12 @@ function _lrCalHtml(staffId){
       <button type="button" data-f="next" onclick="lrCalNav(1,'${staffId}')" aria-label="다음 달"${k>=ey*12+em?' disabled':''}>${chev(1)}</button></div></div>
     <div class="lr-cal-week">${['일','월','화','수','목','금','토'].map(w=>`<span>${w}</span>`).join('')}</div>
     <div class="lr-cal-grid">${cells}</div>
-    <div class="lr-cal-legend"><span><i class="lg-on"></i>내 신휴가</span><span>숫자 = 그날 신청 인원</span></div>
+    <div class="lr-cal-legend"><span><i class="lg-on"></i>내 신휴가</span>${anyBlk?'<span><i class="lg-blk">흐린 숫자</i>= 신청 안 받는 날</span>':''}<span>숫자 = 그날 신청 인원</span></div>
   </div>${side}</div>`;
 }
 function openLrPopup(staffId, noAnim) {
   if (isAdmin && _lrShowingPast) return;   // 지난 기간 보는 중 = 보기만
-  if (!noAnim) _lrView = 'cal';   // 새로 열면 달력(다시 그리기 noAnim 은 고른 보기 그대로)
+  if (!noAnim) { _lrView = 'cal'; _lrSkipped = false; }   // 새로 열면 달력(다시 그리기 noAnim 은 고른 보기 그대로)
   const lr = data.leaveReq || {};
   const entries = lr.entries || {};
   const rs = lr.rangeStart, re = lr.rangeEnd;
@@ -553,6 +566,10 @@ async function _lrAlarmAfterSave(c, staffId, ds){
 }
 function lrPopupCellClick(staffId, dateStr) {
   const adding=!(data.leaveReq?.entries?.[dateStr]||[]).includes(staffId);
+  if(_lrBlocked(dateStr)){   // 신청 안 받는 날(12-25)
+    if(!isAdmin){ _lrPopupPaint(staffId); toast('신청을 받지 않는 날이에요.','error'); return; }   // 창을 연 뒤에 막힌 날 → 회색으로 다시 그림
+    if(adding){ _lrAskPop('신청을 받지 않는 날이에요', `<div class="lra-sec info"><b>${_lrMd(dateStr)}</b><p>직원들은 이 날을 누를 수 없어요. 관리자로 신휴가를 넣을까요?</p></div>`, [{t:'취소'},{t:'그래도 넣기',cls:'lra-ok',fn:()=>_lrPopupApply(staffId,dateStr)}], 'blue'); return; }
+  }
   if(adding && !isAdmin && !isAdminTest){
     const c=_lrConflicts(staffId, dateStr);
     if(c.over||c.desk){ _lrConfirmPop(c, dateStr, ()=>{ _lrPopupApply(staffId, dateStr); _lrAlarmAfterSave(c, staffId, dateStr); }); return; }
@@ -562,6 +579,9 @@ function lrPopupCellClick(staffId, dateStr) {
 function _lrPopupApply(staffId, dateStr) {
   _lrFocusDs = dateStr;
   lrCellClick(staffId, dateStr);   // 토글 + 저장 + 배경 갱신
+  _lrPopupPaint(staffId);
+}
+function _lrPopupPaint(staffId) {
   // 팝업을 재생성하지 않고 표(tbody)만 교체 → 번쩍임 없음, 스크롤 위치 유지
   const tb = document.querySelector('#lr-popup-overlay tbody');
   if (tb) tb.innerHTML = _lrRowsHtml(staffId);
@@ -575,8 +595,9 @@ async function lrSaveAndClose() {
   ok = await _lrSyncMyColumn(_lrMyId());   // 서버 최신본에 내 열 병합 (동시 저장 안전)
   renderLeaveReqView();
   if (ok) dismissLrPopup();
-  if (ok) toast('휴가 신청이 저장되었습니다.','success');
+  if (ok) toast(_lrSkipped?'신청을 받지 않는 날은 빼고 저장했어요.':'휴가 신청이 저장되었습니다.','success');
   else toast('저장에 실패했습니다. 네트워크 확인 후 다시 시도해 주세요.','error');
+  _lrSkipped = false;
 }
 
 // ── 관리자: 기간·마감·OPEN/CLOSE(12-03 사용자) ──
@@ -592,10 +613,72 @@ function _lrPruneOld(lr){
   const cut=addDays(_todayStr(),-365);
   ['entries','notes'].forEach(k=>{ const o=lr[k]; if(o&&typeof o==='object') Object.keys(o).forEach(ds=>{ if(ds<cut) delete o[ds]; }); });
   if(Array.isArray(lr.history)) lr.history=lr.history.filter(h=>h&&h.rangeEnd>=cut);
+  if(Array.isArray(lr.blocks)) lr.blocks=lr.blocks.filter(b=>b&&b.e>=cut);
 }
 async function _lrMetaCommit(mutate){   // 신청이 몰려 저장 번호가 자주 바뀌어도 몇 번 더 해 봄
   for(let i=0;i<4;i++){ const r=await _ndCommit(rp=>{ if(!rp.leaveReq||typeof rp.leaveReq!=='object') rp.leaveReq={}; const lr=rp.leaveReq; if(!lr.entries) lr.entries={}; if(!lr.notes) lr.notes={}; const m=mutate(lr); if(m!==false) _lrPruneOld(lr); return m; }, ['leaveReq']); if(r!==false) return r; await new Promise(res=>setTimeout(res,300+i*400)); }
   return false;
+}
+// ── 신청 안 받는 날(12-25 사용자): 관리자가 신청 기간 안에서 '며칠~며칠'을 막아 둠 → 표·신청 창에서 회색, 직원은 못 누름 ──
+// leaveReq.blocks=[{s,e}] — 날짜 그대로라 지난 기간을 다시 봐도 회색. 판정 _lrBlocked·저장 때 거르기 _lrDropBlocked 는 아래 저장 쪽에, 서버 함수도 같은 검사(migrations/202612250001)
+function _lrBlkNorm(L){   // 날짜 순, 겹치거나 붙은 것은 하나로
+  const out=[]; L.map(b=>({s:b.s,e:b.e})).sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:0).forEach(b=>{ const p=out[out.length-1]; if(p&&b.s<=addDays(p.e,1)){ if(b.e>p.e) p.e=b.e; } else out.push(b); });
+  return out;
+}
+function _lrBlkIn(lr,rs,re){ return _lrBlkNorm(_lrBlocks(lr).filter(b=>b.e>=rs&&b.s<=re).map(b=>({s:b.s<rs?rs:b.s,e:b.e>re?re:b.e}))); }
+function _lrBlkPut(lr,rs,re,L){   // 이 기간 것만 바꾸고 다른 기간(지난 기록)은 그대로
+  const out=[]; _lrBlocks(lr).forEach(b=>{ if(b.s<rs) out.push({s:b.s,e:b.e<rs?b.e:addDays(rs,-1)}); if(b.e>re) out.push({s:b.s>re?b.s:addDays(re,1),e:b.e}); });
+  lr.blocks=_lrBlkNorm(out.concat(L));
+}
+function _lrBlkTxt(b){ return b.s===b.e?_lrMd(b.s):`${_lrMd(b.s)} ~ ${_lrMd(b.e)}`; }
+function _lrBlkDays(b){ return _lrDateList(b.s,b.e).length; }
+const LR_IC_CAL = LR_SVG('<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M9.5 13.5l5 4.5M14.5 13.5l-5 4.5"/>');
+function _lrBlkBar(lr,rs,re){
+  const L=_lrBlkIn(lr,rs,re);
+  return `<div class="lr-blk-bar"><span class="lr-blk-lb">신청 안 받는 날</span>${L.length?L.map(b=>`<span class="lr-blk-chip">${_lrBlkTxt(b)}<small>${_lrBlkDays(b)}일</small></span>`).join(''):'<span class="lr-blk-none">없음 — 기간 안 모든 날을 신청할 수 있어요</span>'}<button type="button" class="lr-adm-btn ghost lr-blk-btn" onclick="lrBlockPop()">${LR_IC_CAL}${L.length?'바꾸기':'날짜 정하기'}</button></div>`;
+}
+function lrBlockPop(){
+  if(!isAdmin||_lrShowingPast) return;
+  const lr=data.leaveReq||{}, rs=lr.rangeStart, re=lr.rangeEnd; if(!rs||!re) return;
+  document.getElementById('lr-blk-modal')?.remove();
+  let L=_lrBlkIn(lr,rs,re), from='', busy=false;
+  const two=window.matchMedia('(min-width:1001px)').matches&&rs.slice(0,7)!==re.slice(0,7);
+  const ov=document.createElement('div'); ov.id='lr-blk-modal'; ov.className='nd-modal nd-toolbar-calendar lr-blk-modal'+(two?' two':'');
+  ov.innerHTML=`<div class="nd-pop" role="dialog" aria-modal="true" aria-labelledby="lr-blk-t"><div class="modal-header"><div><div id="lr-blk-t" class="lr-blk-t">신청 안 받는 날 정하기</div><div class="lr-blk-sub">신청 기간 ${_lrMd(rs)} ~ ${_lrMd(re)} · 띄엄띄엄 여러 기간을 막을 수 있어요</div></div><button type="button" class="modal-close" aria-label="닫기">✕</button></div>
+    <div class="nd-toolbar-body"><div class="lr-blk-cols"><div class="lr-blk-cal"></div><div class="lr-blk-side"><div class="lr-blk-hd">막은 날 <b></b></div><div class="lr-blk-list"></div></div></div><div class="nd-toolbar-error" role="alert"></div></div>
+    <div class="nd-toolbar-actions"><button type="button" class="btn lr-blk-no">취소</button><button type="button" class="btn btn-primary lr-blk-ok">저장</button></div></div>`;
+  document.body.appendChild(ov);
+  const $=q=>ov.querySelector(q), close=()=>{ if(!busy) ov.remove(); };
+  const cal=ndCal($('.lr-blk-cal'),{ range:true, months:two?2:1, min:rs, max:re, at:rs, get:()=>({from,to:''}), set:v=>{ if(v.to) add(v.from,v.to); else { from=v.from; list(); } }, cls:ds=>L.some(b=>ds>=b.s&&ds<=b.e)?'is-blk':'', emptyText:'막을 첫 날을 눌러 주세요' });
+  function add(s,e){ L=_lrBlkNorm(L.concat({s,e})); from=''; list(); }
+  function list(){
+    const n=L.reduce((a,b)=>a+_lrBlkDays(b),0), ents=(data.leaveReq||{}).entries||{};
+    $('.lr-blk-hd b').textContent=n?(L.length>1?`${L.length}개 기간 · `:'')+n+'일':'';
+    $('.lr-blk-list').innerHTML=(from?`<div class="lr-blk-row draft"><div><b>${_lrMd(from)} ~</b><span>마지막 날을 눌러 주세요</span></div><button type="button" class="lr-blk-one">하루만</button></div>`:'')+
+      L.map((b,i)=>{ const had=_lrDateList(b.s,b.e).reduce((a,ds)=>a+(ents[ds]||[]).length,0); return `<div class="lr-blk-row"><div><b>${_lrBlkTxt(b)}</b><span>${_lrBlkDays(b)}일${had?` · 이미 신청한 휴가 ${had}건은 그대로 남아요`:''}</span></div><button type="button" class="lr-blk-x" data-i="${i}" aria-label="${_lrBlkTxt(b)} 빼기">${LR_SVG('<path d="M6 6l12 12M18 6L6 18"/>')}</button></div>`; }).join('')+
+      (!from&&!L.length?'<div class="lr-blk-empty">달력에서 첫 날과 마지막 날을<br>차례로 누르면 여기에 들어가요.</div>':'')+
+      (!from&&L.length?'<div class="lr-blk-empty more">더 막을 기간이 있으면<br>달력에서 이어서 눌러 주세요.</div>':'');   // 여러 기간 됨(12-25 사용자: 띄엄띄엄 여러 개)
+  }
+  list();
+  ov.addEventListener('click',e=>{
+    if(e.target===ov||e.target.closest('.modal-close,.lr-blk-no')){ close(); return; }
+    const x=e.target.closest('.lr-blk-x'); if(x){ L.splice(+x.dataset.i,1); list(); cal.render(); return; }
+    if(e.target.closest('.lr-blk-one')){ add(from,from); cal.render(); }
+  });
+  ov.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){ e.preventDefault(); e.stopPropagation(); close(); }
+    if(e.key==='Tab'){ const a=[...ov.querySelectorAll('button')].filter(n=>!n.disabled&&n.tabIndex>=0&&n.getClientRects().length), f=a[0], z=a[a.length-1]; if(e.shiftKey&&document.activeElement===f){ e.preventDefault(); z.focus(); } else if(!e.shiftKey&&document.activeElement===z){ e.preventDefault(); f.focus(); } }
+  });
+  $('.lr-blk-ok').onclick=async()=>{
+    if(busy) return; if(from) add(from,from);   // 첫 날만 누르고 저장 = 그 하루
+    busy=true; const b=$('.lr-blk-ok'); b.disabled=true; b.textContent='저장 중';
+    const ok=await _lrMetaCommit(r=>{ if(r.rangeStart!==rs||r.rangeEnd!==re) return false; _lrBlkPut(r,rs,re,L); });
+    busy=false;
+    if(ok===true){ close(); renderLeaveReqView(); toast(L.length?`신청 안 받는 날 ${L.reduce((a,x)=>a+_lrBlkDays(x),0)}일을 저장했어요.`:'이제 모든 날을 신청할 수 있어요.','success'); return; }
+    b.disabled=false; b.textContent='저장'; cal.render();
+    $('.nd-toolbar-error').textContent=ok==='gone'?'그사이 신청 기간이 바뀌었어요. 닫고 다시 열어 주세요.':'저장하지 못했어요. 연결을 확인하고 다시 눌러 주세요.';
+  };
+  $('.modal-close').focus();
 }
 let _lrRangeTimer=null;
 function lrRangeInput(){   // 기간 달력 [선택 완료]는 시작·끝 두 칸에 change 를 연달아 보냄 → 한 번만
@@ -617,7 +700,7 @@ async function _lrRangeApply(){
   // 서버엔 isOpen 이 남아 있어도 마감이 지났으면 닫힌 것(화면과 같음, 위 renderLeaveReqView 첫 줄) → 이번에 진짜로 닫아 둠
   const ok=await _lrMetaCommit(lr=>{ const exp=lr.deadline&&Date.now()>=new Date(lr.deadline).getTime(); if(lr.isOpen&&!exp) return false; if(newRange) _lrPushHist(lr,s,e); lr.isOpen=false; lr.rangeStart=s; lr.rangeEnd=e; lr.deadline=dl; if(newRange) lr.prep=true; });
   if(ok===true) toast(newRange?`기간을 ${s} ~ ${e}로 맞췄어요. OPEN 전에 미리 휴가를 넣을 수 있어요.`:'마감 시각을 바꿨어요.','success');
-  if(ok===true && newRange && _lrHolList(s,e).length) setTimeout(()=>lrAskHolidays(s,e), 350);   // 기간 안 평일 공휴일 — 평일처럼·주말처럼
+  if(ok===true){ if(newRange && _lrHolList(s,e).length) setTimeout(()=>lrAskHolidays(s,e), 350); }   // 기간 안 평일 공휴일 — 평일처럼·주말처럼
   else if(ok==='gone') toast('휴가 신청이 진행 중이라 기간을 바꾸지 않았어요. 먼저 CLOSE 해 주세요.','error');
   else toast('기간을 저장하지 못했어요. 연결 확인 후 다시 골라 주세요.','error');
   renderLeaveReqView();
@@ -674,8 +757,9 @@ function toggleLeaveReq() {
     if(s>e){toast('종료일이 시작일보다 앞섭니다.','error');return;}
     if(dl&&new Date(dl)<=new Date()){toast('마감 시각이 이미 지났어요. 마감을 다시 정해 주세요.','error');return;}
     const md=ds=>{const d=new Date(ds+'T00:00:00');return `${d.getMonth()+1}월 ${d.getDate()}일(${'일월화수목금토'[d.getDay()]})`;};
+    const blk=_lrBlkIn(lr,s,e);
     const pre=_lrDateList(s,e).reduce((n,ds)=>n+((lr.entries||{})[ds]||[]).length,0);
-    const body=`<div class="lra-sec info"><b>${md(s)} ~ ${md(e)}</b><p>${dl?`마감 ${_fmtLrDeadline(dl)}`:'마감 시각 없음 — 닫을 때까지 신청 가능'}${pre?` · 미리 넣은 휴가 ${pre}건`:''}</p></div><p class="lra-note">열면 직원들이 바로 자기 휴가를 신청할 수 있어요. 전 직원에게 알림을 보낼까요?</p>`;
+    const body=`<div class="lra-sec info"><b>${md(s)} ~ ${md(e)}</b><p>${dl?`마감 ${_fmtLrDeadline(dl)}`:'마감 시각 없음 — 닫을 때까지 신청 가능'}${pre?` · 미리 넣은 휴가 ${pre}건`:''}</p>${blk.length?`<p>신청 안 받는 날 <em>${blk.map(_lrBlkTxt).join(', ')}</em></p>`:''}</div><p class="lra-note">열면 직원들이 바로 자기 휴가를 신청할 수 있어요. 전 직원에게 알림을 보낼까요?</p>`;
     const open=async notify=>{
       const ok=await _lrMetaCommit(r=>{ _lrPushHist(r,s,e); r.isOpen=true; r.rangeStart=s; r.rangeEnd=e; r.deadline=dl; delete r.prep; r.openedAt=new Date().toISOString(); });
       renderLeaveReqView();
@@ -717,6 +801,21 @@ function _lrOverlayPending(){
     if(op.selected)list.push(op.id);data.leaveReq.entries[op.ds]=list;
   }
 }
+// 신청 안 받는 날(leaveReq.blocks) 판정 — 관리자가 정함(위 lrBlockPop)
+function _lrBlocks(lr){return (lr&&Array.isArray(lr.blocks)?lr.blocks:[]).filter(b=>b&&b.s&&b.e&&b.s<=b.e);}
+function _lrBlocked(ds,lr){return _lrBlocks(lr||data.leaveReq).some(b=>ds>=b.s&&ds<=b.e);}
+// 저장 대기 중에 막힌 날(직원): 그 칸만 빼고 화면도 되돌림 — 나머지 날은 그대로 저장. 뺀 게 있으면 true
+let _lrSkipped=false;
+function _lrDropBlocked(lr){
+  const hit=Object.entries(_lrPending).filter(([,op])=>_lrBlocked(op.ds,lr));if(!hit.length)return false;
+  for(const [k,op]of hit){
+    delete _lrPending[k];
+    const list=(data.leaveReq?.entries?.[op.ds]||[]).filter(id=>id!==op.id);if(!op.selected)list.push(op.id);
+    if(data.leaveReq?.entries)data.leaveReq.entries[op.ds]=list;
+  }
+  if(data.leaveReq)data.leaveReq.blocks=lr.blocks;
+  _lrPersistPending();_lrSkipped=true;toast('신청을 받지 않는 날은 빠졌어요.','error');return true;
+}
 function _lrHasPending(){_lrRestorePending();return !!_lrInFlight||Object.keys(_lrPending).length>0;}
 function _lrSyncBanner(){
   if(!_lrHasPending())return '';
@@ -742,7 +841,7 @@ async function _lrSyncMyColumn(myId){
     // 이번 저장 사이에 남이 저장했으면(사슬 끊김) 내 기기는 뒤처진 것 → 리비전은 그대로 두고 전체 다시 불러오기
     const mc=_lrMergeChain;_lrMergeChain=null;
     if(mc){if(mc.broken)setTimeout(()=>{_reloadRemoteData(_ndSrv.ua);},0);else{ndAdoptMergedSave(mc.base,mc.saved);_ndSaveLocal();}}
-    if(_lrScope===scope){_lrSaveError=ok?'':'unsaved';renderLeaveReqView();if(!ok)toast('휴가 변경을 저장하지 못했습니다. 연결 확인 후 다시 저장해 주세요.','error');}
+    if(_lrScope===scope){_lrSaveError=ok?'':'unsaved';renderLeaveReqView();if(_lrSkipped&&typeof _lrPopupPaint==='function'&&document.getElementById('lr-popup-overlay'))_lrPopupPaint(_lrMyId());/* 막힌 날이 빠졌으면 열린 신청 창도 회색으로 */if(!ok)toast('휴가 변경을 저장하지 못했습니다. 연결 확인 후 다시 저장해 주세요.','error');}
   }
 }
 async function _lrRequest(url,options){
@@ -778,6 +877,7 @@ async function _lrDrainChanges(scope,admin){
   let failures=0;
   while(Object.keys(_lrPending).length && failures<80){
     if(scope!==_lrPendingKey()||scope!==_lrScope)return false;
+    if(!admin&&_lrDropBlocked(data.leaveReq))continue;
     const batch=Object.entries(_lrPending).map(([key,op])=>[key,{...op}]);
     try{
       if(_lrRpcOn){
@@ -785,6 +885,7 @@ async function _lrDrainChanges(scope,admin){
         if(j==='missing'){_lrRpcOn=false;continue;}
         if(j==='reject')return false;
         if(scope!==_lrPendingKey()||scope!==_lrScope)return false;
+        if(!admin&&j.skipped>0)_lrDropBlocked(j.leaveReq);   // 서버가 뺀 칸(이 기기는 아직 막힌 줄 몰랐음)
         for(const [key,op]of batch)if(_lrPending[key]?.version===op.version)delete _lrPending[key];
         const base=Number(j.base)||0,saved={updated_at:j.updated_at,payload:{_dataRevision:Number(j.rev)||0,leaveReq:j.leaveReq}};
         _lrSrvAfterRpc(j,base);   // 서버 사본(_ndSrv)도 저장 뒤 판으로 — 안 맞추면 뒤이은 다시 불러오기가 저장 전 사본을 써서 방금 신청이 사라져 보임(12-07)
@@ -797,6 +898,7 @@ async function _lrDrainChanges(scope,admin){
       if(!remote?.payload||!remote.updated_at)throw Error('missing version');
       const rp=remote.payload,lr=rp.leaveReq,base=rp._dataRevision||0;
       if(!lr || (!admin&&(!lr.isOpen||(lr.deadline&&Date.now()>=new Date(lr.deadline).getTime()))))return false;
+      if(!admin&&_lrDropBlocked(lr))continue;
       if(batch.some(([,op])=>op.rs!==lr.rangeStart||op.re!==lr.rangeEnd||op.ds<lr.rangeStart||op.ds>lr.rangeEnd))return false;
       if(!lr.entries)lr.entries={};
       for(const [,op]of batch){const list=(lr.entries[op.ds]||[]).filter(id=>id!==op.id);if(op.selected)list.push(op.id);lr.entries[op.ds]=list;}
@@ -826,6 +928,7 @@ function lrCellClick(staffId,dateStr){
   _lrRestorePending();_lrOverlayPending();
   if(!isAdmin&&(_lrMyId()!==staffId||!data.leaveReq?.isOpen))return;
   const lr=data.leaveReq;if(!lr||dateStr<lr.rangeStart||dateStr>lr.rangeEnd)return;
+  if(!isAdmin&&_lrBlocked(dateStr))return;   // 신청 안 받는 날
   const selected=!(lr.entries?.[dateStr]||[]).includes(staffId);
   _lrPending[JSON.stringify([staffId,dateStr])]={id:staffId,ds:dateStr,selected,rs:lr.rangeStart,re:lr.rangeEnd,version:++_lrSerial};
   _lrOverlayPending();_lrPersistPending();_lrSaveError='';_lrScheduleSync(_lrMyId());renderLeaveReqView();

@@ -2,6 +2,7 @@
 // 넓은 화면(≥1001px) 입력 팝업에서 시스템 날짜/시간 선택기 대신 쓰는 우리 스타일 위젯. 모바일은 CSS로 숨기고 기존 input 그대로 씀.
 // ndCal(host, {get, set, min, onPick, mark})  → {sync(), render()}   host 안에 iOS식 달력. get()='YYYY-MM-DD'|'' , set(ds), mark(ds)=true면 날짜 아래 점
 //   range:true 이면 기간 고르기 — get()={from,to}, set({from,to}). 첫 클릭=시작, 두 번째=끝(앞날짜면 시작을 바꿈), 세 번째=새로 시작
+//   max:'YYYY-MM-DD' = 그 뒤 날짜 못 고름, at = 고른 날이 없을 때 처음 보일 달, cls(ds) = 날짜 칸에 붙일 클래스, emptyText = 고르기 전 아래 글(휴가 신청 안 받는 날, 12-25)
 //   range + fixedFrom:'YYYY-MM-DD' 이면 시작은 고정, 누르는 날짜가 끝
 // ndTime(host, {get, set, optional, presets}) → {sync()}      '시 : 분' 두 칸 직접 입력(↑↓로 조절) + 자주 쓰는 시간 칩
 // ndDateInput(input, host) / ndTimeInput(input, host, o)   기존 <input type=date|time>을 원본으로 두고 위젯이 그 값을 읽고 씀
@@ -22,37 +23,39 @@
     host.classList.add('ndc');
     function rng(){ var r = (o.get && o.get()) || {}; return { from: r.from || '', to: r.to || '' }; }
     function cur(){ return o.range ? rng().from : ((o.get && o.get()) || ''); }
-    function jump(){ var b = cur() || today(); y = +b.slice(0, 4); m = +b.slice(5, 7); }
+    function jump(){ var b = cur() || o.at || today(); y = +b.slice(0, 4); m = +b.slice(5, 7); }
     function ds(d){ return y + '-' + pad(m) + '-' + pad(d); }
     // months:2 이면 두 달을 나란히(기간 고르기용). 앞 달 머리에 '이전', 마지막 달 머리에 '다음'
     function render(fk){
       var c = cur(), t = today(), N = Math.max(1, o.months || 1);
       var R = o.range ? rng() : null;
+      var max = o.max || '', atMax = max && (y * 12 + m + N - 1 >= +max.slice(0, 4) * 12 + +max.slice(5, 7));
       var min = o.min || '', atMin = min && (y * 12 + m <= +min.slice(0, 4) * 12 + +min.slice(5, 7));
       var mons = []; for(var k = 0; k < N; k++){ var yy = y, mo = m + k; while(mo > 12){ mo -= 12; yy++; } mons.push([yy, mo]); }
       var keys = mons.map(function(a){ return a[0] + '-' + pad(a[1]); });
       var tabDs = (c && keys.indexOf(c.slice(0, 7)) >= 0) ? c : (keys.indexOf(t.slice(0, 7)) >= 0 ? t : ds(1));
       if(min && tabDs < min) tabDs = keys.indexOf(min.slice(0, 7)) >= 0 ? min : tabDs;
+      if(max && tabDs > max) tabDs = max;
       var week = '<div class="ndc-week" aria-hidden="true">' + W.split('').map(function(w, i){ return '<span' + (i === 0 ? ' class="sun"' : i === 6 ? ' class="sat"' : '') + '>' + w + '</span>'; }).join('') + '</div>';
       var body = mons.map(function(a, k){
         var yy = a[0], mo = a[1], lead = new Date(yy, mo - 1, 1).getDay(), days = new Date(yy, mo, 0).getDate();
         var cells = '<span></span>'.repeat(lead);
         for(var d = 1; d <= days; d++){
-          var s = yy + '-' + pad(mo) + '-' + pad(d), dow = (lead + d - 1) % 7, hol = holiday(s), dis = min && s < min;
+          var s = yy + '-' + pad(mo) + '-' + pad(d), dow = (lead + d - 1) % 7, hol = holiday(s), dis = (min && s < min) || (max && s > max);
           var sel = R ? (s === R.from || s === R.to) : s === c, mid = R && R.from && R.to && s > R.from && s < R.to;
           var rc = R && R.from && R.to && R.from !== R.to ? (s === R.from ? ' r-start' : s === R.to ? ' r-end' : '') : '';
-          var mk = o.mark && o.mark(s);
-          cells += '<span class="ndc-cell' + (mid ? ' in-range' : '') + rc + '"><button type="button" class="ndc-day' + (dow === 0 || hol ? ' sun' : dow === 6 ? ' sat' : '') + (s === t ? ' is-today' : '') + (sel ? ' is-sel' : '') + (mk ? ' has-mark' : '') + '" data-d="' + s + '" tabindex="' + (s === tabDs ? 0 : -1) + '"' +
+          var mk = o.mark && o.mark(s), xc = o.cls && o.cls(s);
+          cells += '<span class="ndc-cell' + (mid ? ' in-range' : '') + rc + '"><button type="button" class="ndc-day' + (dow === 0 || hol ? ' sun' : dow === 6 ? ' sat' : '') + (s === t ? ' is-today' : '') + (sel ? ' is-sel' : '') + (mk ? ' has-mark' : '') + (xc ? ' ' + xc : '') + '" data-d="' + s + '" tabindex="' + (s === tabDs ? 0 : -1) + '"' +
             (dis ? ' disabled' : '') + ' aria-pressed="' + sel + '" aria-label="' + mo + '월 ' + d + '일 ' + W[dow] + '요일' + (hol ? ' ' + hol : '') + (s === t ? ', 오늘' : '') + (R && s === R.from ? ', 시작일' : '') + (R && s === R.to ? ', 종료일' : '') + (mk ? ', ' + (o.markLabel || '표시된 날') : '') + '"' + (hol ? ' title="' + hol + '"' : '') + '>' + d + '</button></span>';
         }
         var first = k === 0, last = k === N - 1;
-        var nav = '<div class="ndc-nav">' + (first ? '<button type="button" data-a="prev" data-f="prev" aria-label="이전 달"' + (atMin ? ' disabled' : '') + '>' + chev(-1) + '</button>' : '') + (last ? '<button type="button" data-a="next" data-f="next" aria-label="다음 달">' + chev(1) + '</button>' : '') + '</div>';
+        var nav = '<div class="ndc-nav">' + (first ? '<button type="button" data-a="prev" data-f="prev" aria-label="이전 달"' + (atMin ? ' disabled' : '') + '>' + chev(-1) + '</button>' : '') + (last ? '<button type="button" data-a="next" data-f="next" aria-label="다음 달"' + (atMax ? ' disabled' : '') + '>' + chev(1) + '</button>' : '') + '</div>';
         var head = '<div class="ndc-head">' + (first ? '<button type="button" class="ndc-title" data-a="today" data-f="title" title="이번 달로">' + yy + '년 ' + mo + '월</button>' : '<span class="ndc-title">' + yy + '년 ' + mo + '월</span>') + nav + '</div>';
         return (N > 1 ? '<div class="ndc-month">' : '') + head + week + '<div class="ndc-grid" role="group" aria-label="' + yy + '년 ' + mo + '월">' + cells + '</div>' + (N > 1 ? '</div>' : '');
       }).join('');
       var yrs = R && R.from && R.to && (R.from.slice(0, 4) !== R.to.slice(0, 4) || R.from.slice(0, 4) !== t.slice(0, 4));   // 해를 넘기거나 올해가 아니면 연도도
       var fl = function(v){ return (yrs ? v.slice(0, 4) + '년 ' : '') + fmtLong(v); };
-      var selTxt = R ? (R.from ? (R.to === R.from ? fl(R.from) + ' 하루' : fl(R.from) + ' ~ ' + (R.to ? fl(R.to) : '<em>끝 날짜 선택</em>')) : '시작 날짜를 골라 주세요') : (c ? fmtLong(c) : '날짜를 골라 주세요');
+      var selTxt = R ? (R.from ? (R.to === R.from ? fl(R.from) + ' 하루' : fl(R.from) + ' ~ ' + (R.to ? fl(R.to) : '<em>끝 날짜 선택</em>')) : (o.emptyText || '시작 날짜를 골라 주세요')) : (c ? fmtLong(c) : '날짜를 골라 주세요');
       host.innerHTML = (N > 1 ? '<div class="ndc-months">' + body + '</div>' : body) +
         '<div class="ndc-foot"><span class="ndc-sel' + (c ? '' : ' empty') + '">' + selTxt + '</span>' +
         (R ? '' : '<button type="button" class="ndc-today" data-a="pick-today" data-f="pt">오늘</button>') + '</div>';
@@ -61,10 +64,11 @@
     function nav(dm, fk){
       var ny = y, nm = m + dm; if(nm < 1){ nm = 12; ny--; } if(nm > 12){ nm = 1; ny++; }
       if(o.min && ny * 12 + nm < +o.min.slice(0, 4) * 12 + +o.min.slice(5, 7)) return false;
+      if(o.max && dm > 0 && ny * 12 + nm + Math.max(1, o.months || 1) - 1 > +o.max.slice(0, 4) * 12 + +o.max.slice(5, 7)) return false;
       y = ny; m = nm; render(fk); return true;
     }
     function pick(s, keepFocus){
-      if(o.min && s < o.min) return;
+      if((o.min && s < o.min) || (o.max && s > o.max)) return;
       if(o.range && o.fixedFrom){ if(o.set) o.set({ from: o.fixedFrom, to: s < o.fixedFrom ? o.fixedFrom : s }); }   // 시작 고정(예: 공지 게시 = 오늘부터) → 누른 날이 끝
       else if(o.range){ var r = rng(); if(o.set) o.set(!r.from || r.to || s < r.from ? { from: s, to: '' } : { from: r.from, to: s }); }
       else if(o.set) o.set(s);
@@ -99,6 +103,7 @@
       e.preventDefault();
       var s = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
       if(o.min && s < o.min){ s = o.min; d = new Date(s + 'T00:00:00'); }   // 고를 수 없는 날 너머로는 그 첫날에 멈춤
+      if(o.max && s > o.max){ s = o.max; d = new Date(s + 'T00:00:00'); }
       var el = host.querySelector('[data-d="' + s + '"]');
       if(el){ host.querySelectorAll('.ndc-day[tabindex="0"]').forEach(function(x){ x.tabIndex = -1; }); el.tabIndex = 0; el.focus(); }
       else { y = d.getFullYear(); m = d.getMonth() + 1; render('d:' + s); var f = host.querySelector('[data-d="' + s + '"]'); if(f){ host.querySelectorAll('.ndc-day[tabindex="0"]').forEach(function(x){ x.tabIndex = -1; }); f.tabIndex = 0; f.focus(); } }
